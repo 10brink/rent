@@ -347,6 +347,7 @@
                 <label for="beds">Bedrooms</label>
                 <select id="beds" name="beds" required>
                     <option value="">Select...</option>
+                    <option value="0">Studio (0)</option>
                     <option value="1" selected>1</option>
                     <option value="2">2</option>
                     <option value="3">3</option>
@@ -373,6 +374,7 @@
                     <option value="">Select...</option>
                     <option value="Apartment" selected>Apartment</option>
                     <option value="Condo">Condo</option>
+                    <option value="Townhouse">Townhouse</option>
                     <option value="Single Family">Single Family</option>
                     <option value="Multi-Family">Multi-Family</option>
                 </select>
@@ -386,6 +388,8 @@
             </div>
         </div>
         <div class="page-footer">
+            <a href="/str">STR dynamic pricing &amp; occupancy</a>
+            <span class="footer-sep">&middot;</span>
             <a href="/methodology">Methodology &amp; error confidence</a>
             <span class="footer-sep">&middot;</span>
             <a href="/averages">Average rents by city</a>
@@ -404,6 +408,15 @@
             ypsilanti: "url('/static/ypsi.webp')",
             lansing: "url('/static/spartanStadium.webp')",
             east_lansing: "url('/static/spartanStadium.webp')"
+        };
+
+        const escapeHtml = (value) => {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         };
 
         const zillowSearchUrl = (address, cityName, state) => {
@@ -475,10 +488,10 @@
                                 <ul class="comps-list">
                                     ${data.comparable_properties.map(comp => `
                                         <li>
-                                            <span class="comp-price">$${comp.price.toLocaleString()}</span>
-                                            <span class="comp-details">${comp.beds}bd/${comp.baths}ba, ${comp.sqft.toLocaleString()} sqft${comp.property_type ? ` • ${comp.property_type}` : ''}</span>
-                                            <a class="comp-address" href="${zillowSearchUrl(comp.address, data.city_name, data.state)}" target="_blank" rel="noopener noreferrer">${comp.address}</a>
-                                            <a class="comp-distance" href="${googleMapsUrl(comp.address, data.city_name, data.state)}" target="_blank" rel="noopener noreferrer">${comp.distance_mi} mi away</a>
+                                            <span class="comp-price">$${Number(comp.price).toLocaleString()}</span>
+                                            <span class="comp-details">${escapeHtml(comp.beds)}bd/${escapeHtml(comp.baths)}ba, ${Number(comp.sqft).toLocaleString()} sqft${comp.property_type ? ` • ${escapeHtml(comp.property_type)}` : ''}</span>
+                                            <a class="comp-address" href="${escapeHtml(zillowSearchUrl(comp.address, data.city_name, data.state))}" target="_blank" rel="noopener noreferrer">${escapeHtml(comp.address)}</a>
+                                            <a class="comp-distance" href="${escapeHtml(googleMapsUrl(comp.address, data.city_name, data.state))}" target="_blank" rel="noopener noreferrer">${escapeHtml(comp.distance_mi)} mi away</a>
                                         </li>
                                     `).join('')}
                                 </ul>
@@ -486,12 +499,13 @@
                         `;
                     }
 
+                    const bedsDisplay = formData.beds === 0 ? 'Studio' : `${formData.beds} bd`;
                     const inputSummaryHtml = `
                         <div class="input-summary">
-                            <span>${formData.beds} bd</span>
-                            <span>${formData.baths} ba</span>
-                            <span>${formData.sqft.toLocaleString()} sqft</span>
-                            <span>${formData.property_type}</span>
+                            <span>${escapeHtml(bedsDisplay)}</span>
+                            <span>${escapeHtml(formData.baths)} ba</span>
+                            <span>${Number(formData.sqft).toLocaleString()} sqft</span>
+                            <span>${escapeHtml(formData.property_type)}</span>
                         </div>
                     `;
 
@@ -509,7 +523,7 @@
                             : null,
                         comps: data.comps_prediction
                             ? {
-                                label: `Comps average${data.comps_prediction.count ? ` (n=${data.comps_prediction.count})` : ''}`,
+                                label: `Comps average${data.comps_prediction.count ? ` (n=${Number(data.comps_prediction.count)})` : ''}`,
                                 rangeLabel: 'Comps range',
                                 payload: data.comps_prediction
                             }
@@ -534,9 +548,9 @@
                         const priceClass = index === 0 ? 'price-main' : 'price-secondary';
                         const rangeClass = index === 0 ? 'price-range' : 'price-range secondary';
                         return `
-                            <div class="${priceClass}">${entry.label}: $${entry.payload.price.toLocaleString()}/mo</div>
+                            <div class="${priceClass}">${escapeHtml(entry.label)}: $${Number(entry.payload.price).toLocaleString()}/mo</div>
                             <div class="${rangeClass}">
-                                ${entry.rangeLabel}: $${entry.payload.price_range.low.toLocaleString()} - $${entry.payload.price_range.high.toLocaleString()}
+                                ${escapeHtml(entry.rangeLabel)}: $${Number(entry.payload.price_range.low).toLocaleString()} - $${Number(entry.payload.price_range.high).toLocaleString()}
                             </div>
                         `;
                     }).join('');
@@ -547,11 +561,11 @@
                         <div class="context-card">
                             <div>
                                 <strong>Cluster</strong>
-                                ${data.neighborhood}
+                                ${escapeHtml(data.neighborhood)}
                             </div>
                             <div>
                                 <strong>Distance to Center</strong>
-                                ${data.distance_from_center_mi} mi
+                                ${escapeHtml(data.distance_from_center_mi)} mi
                             </div>
                             <div>
                                 <strong>Comps Used</strong>
@@ -563,15 +577,15 @@
                             </div>
                         </div>
                         <div class="details">
-                            <strong>City:</strong> ${data.city_name}<br>
-                            <strong>Neighborhood:</strong> ${data.neighborhood}<br>
-                            <strong>Coordinates:</strong> lat: ${data.coordinates.lat}, long: ${data.coordinates.lon}
+                            <strong>City:</strong> ${escapeHtml(data.city_name)}<br>
+                            <strong>Neighborhood:</strong> ${escapeHtml(data.neighborhood)}<br>
+                            <strong>Coordinates:</strong> lat: ${escapeHtml(data.coordinates.lat)}, long: ${escapeHtml(data.coordinates.lon)}
                         </div>
                         ${compsHtml}
                     `;
                     resultDiv.classList.remove('error', 'loading');
                 } else {
-                    resultContent.innerHTML = `<div class="error-message">${data.error}</div>`;
+                    resultContent.innerHTML = `<div class="error-message">${escapeHtml(data.error)}</div>`;
                     resultDiv.classList.add('error');
                     resultDiv.classList.remove('loading');
                 }
@@ -579,7 +593,7 @@
                 resultDiv.classList.add('show');
 
             } catch (error) {
-                resultContent.innerHTML = `<div class="error-message">Request failed: ${error.message}</div>`;
+                resultContent.innerHTML = `<div class="error-message">Request failed: ${escapeHtml(error.message)}</div>`;
                 resultDiv.classList.add('show', 'error');
                 resultDiv.classList.remove('loading');
             }

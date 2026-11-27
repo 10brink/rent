@@ -95,8 +95,31 @@ Notes:
 Returns slugs, display names, and whether a trained model exists.
 
 ### Web UI
-- `GET /` shows the prediction form.
+- `GET /` shows the long-term monthly rent prediction form.
+- `GET /str` shows the **STR Dynamic Pricing & Occupancy** dashboard (optimal nightly pricing, P10/P50/P90 ADR quantiles, monotonic price-elasticity curve, 30-day calendar, and STR vs. LTR monthly revenue comparison).
 - `GET /methodology` shows per-city CV RMSE and comps metrics.
+- `GET /averages` shows average rents by city, property type, and beds.
+
+## Short-Term Rental (STR) Dynamic Pricing & Occupancy
+
+Predicts optimal nightly pricing, ADR quantiles (`P10`/`P50`/`P90`), and occupancy probability for Ann Arbor & Michigan short-term rentals by combining:
+- **CatBoost MultiQuantile ADR** (`loss_function="MultiQuantile:alpha=0.1,0.5,0.9"` on `log1p(nightly_price)`) anchored to each property's predicted monthly LTR baseline
+- **Monotonic Occupancy Classifier** (`CatBoostClassifier` with `monotone_constraints` on `Price_To_Market_Ratio`, trained on leakage-safe out-of-fold `Market_ADR_P50`)
+- **RevPAN Optimizer**: maximizes `(price - marginal_cost) * P(booked | price)` per night
+- **Local Michigan Demand Spikes** (`config/events_mi.json`): U-M & MSU home football games (with opponent tier and distance to stadium), Commencement, Ann Arbor Art Fair, Move-In, Detroit/Traverse City events, and holiday weekends
+- **Weather & Lead Time**: Open-Meteo daily forecast/archive with automatic Michigan climatology fallback
+
+Train STR models:
+```
+python3 str_pipeline.py --city ann_arbor
+python3 str_pipeline.py --all-trained
+# Or plug in real AirDNA / Inside Airbnb / PMS CSV exports:
+python3 str_pipeline.py --city ann_arbor --from-csv path/to/str_calendar.csv
+```
+
+STR API endpoints:
+- `POST /api/str/predict`: returns optimal nightly price, ADR quantiles, occupancy probability, elasticity curve, multi-night calendar, and 30-day STR vs. LTR comparison
+- `GET /api/str/events?city=ann_arbor`: lists configured local demand spike events
 
 ## Prediction Modes
 
@@ -144,7 +167,9 @@ python3 pipeline.py --city ypsilanti
 
 Useful flags:
 ```
---dry-run         Fetch data only, do not train
+--from-local      Retrain offline from latest raw snapshot in data/<city>/raw/
+--skip-geocode    Skip Nominatim reverse geocoding (reuse saved names / fallback)
+--dry-run         Fetch/process data only, do not train
 --skip-backup     Skip model backup
 --append          Append new listings to existing data
 --max-pages N     Limit API pagination
@@ -155,20 +180,31 @@ Optional pooled SFH model:
 python3 train_pooled_sfh.py
 ```
 
+Run tests:
+```
+python3 -m unittest discover -s tests -v
+```
+
 ## Project Structure
 
 ```
 rent/
-├── pipeline.py              # End-to-end training pipeline
+├── pipeline.py              # End-to-end training pipeline (GroupKFold CV + comps precompute)
+├── inference.py             # Lightweight serving utilities (geocoding cache, features, comps)
 ├── app.py                   # Flask API server
-├── rental_price_model.py    # ML utilities + prediction helpers
+├── rental_price_model.py    # Cleaning/imputation helpers + legacy model comparison
+├── train_pooled_sfh.py      # Pooled Lansing + East Lansing SFH model trainer
+├── evaluate_comps_knn.py    # Vectorized leave-one-out comps evaluator
 ├── city_config.py           # Multi-city config loader
 ├── config/cities.json       # City definitions
 ├── templates/               # Web UI
 ├── static/                  # UI assets
+├── tests/                   # Unit & API test suite
 ├── models/                  # Trained models + metadata
 ├── models/pools/            # Pooled models (optional)
-└── data/                    # Raw + processed data
+├── data/                    # Raw + processed data
+├── scripts/viz/             # Cluster map & plotting scripts
+└── legacy/                  # Archived legacy scrapers & root artifacts
 ```
 
 ## Notes and Limitations

@@ -1,0 +1,148 @@
+{
+  "feature_names": [
+    "Beds",
+    "Baths",
+    "SqFt",
+    "Property Type",
+    "Cluster_ID",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed"
+  ],
+  "categorical_features": [
+    "Property Type",
+    "Cluster_ID"
+  ],
+  "model_type": "CatBoostRegressor",
+  "model_file": "/Users/nicktenbrink/Documents/programming/rent/models/ann_arbor/rental_price_model.cbm",
+  "hyperparameters": {
+    "iterations": 500,
+    "learning_rate": 0.05,
+    "depth": 6,
+    "l2_leaf_reg": 4.0
+  },
+  "cluster_centroids": {
+    "0": {
+      "latitude": 42.27223371111111,
+      "longitude": -83.75105837777778,
+      "count": 180,
+      "name": "Ann Arbor"
+    },
+    "1": {
+      "latitude": 42.24932507142858,
+      "longitude": -83.6838245,
+      "count": 28,
+      "name": "Far East Ann Arbor 2"
+    },
+    "2": {
+      "latitude": 42.28499554013867,
+      "longitude": -83.85076862441785,
+      "count": 6,
+      "name": "Scio Township"
+    },
+    "3": {
+      "latitude": 42.270795778645834,
+      "longitude": -83.73611212760416,
+      "count": 384,
+      "name": "Burns Park"
+    },
+    "4": {
+      "latitude": 42.31412194444445,
+      "longitude": -83.70056588888889,
+      "count": 18,
+      "name": "Far East Ann Arbor"
+    },
+    "5": {
+      "latitude": 42.241681875000005,
+      "longitude": -83.758301625,
+      "count": 16,
+      "name": "Pittsfield Charter Township"
+    },
+    "6": {
+      "latitude": 42.24068047619048,
+      "longitude": -83.72112209523809,
+      "count": 21,
+      "name": "South Ann Arbor"
+    },
+    "7": {
+      "latitude": 42.27928823809524,
+      "longitude": -83.77961871428569,
+      "count": 42,
+      "name": "Lakewood"
+    },
+    "8": {
+      "latitude": 42.300122,
+      "longitude": -83.7327829090909,
+      "count": 22,
+      "name": "Old Fourth Ward"
+    },
+    "9": {
+      "latitude": 42.27957723529412,
+      "longitude": -83.74460305429864,
+      "count": 221,
+      "name": "West Ann Arbor"
+    }
+  },
+  "cv_strategy": "GroupKFold(5, by=building, iqr=by_property_type)",
+  "cv_rmse": 549.5301557781225,
+  "cv_rmse_log": 0.21823129071184472,
+  "cv_mae": 356.66319476708316,
+  "cv_rmse_all": 1101.607674815545,
+  "cv_rmse_log_all": 0.2742060793210775,
+  "cv_metrics_by_type": {
+    "Apartment": {
+      "n": 663,
+      "cv_rmse": 392.37669626814437,
+      "cv_mae": 289.5221103810213,
+      "cv_rmse_log": 0.19486968120853418
+    },
+    "Condo": {
+      "n": 63,
+      "cv_rmse": 557.9168479367286,
+      "cv_mae": 329.9329768425955,
+      "cv_rmse_log": 0.25227767915116994
+    },
+    "Single Family": {
+      "n": 117,
+      "cv_rmse": 1063.5752575395047,
+      "cv_mae": 746.1293575909042,
+      "cv_rmse_log": 0.30438458765617904
+    },
+    "Townhouse": {
+      "n": 16,
+      "cv_rmse": 563.1263502772913,
+      "cv_mae": 378.21968558408673,
+      "cv_rmse_log": 0.22603643019847844
+    }
+  },
+  "target_transform": "log1p",
+  "time_rmse": 349.27552966484234,
+  "time_rmse_log": 0.1430273136955162,
+  "time_rmse_all": 854.2927028982864,
+  "time_split_date": "2026-01-31T00:00:00+00:00",
+  "comps_metrics": {
+    "mae": 420.783368869936,
+    "rmse": 762.0725405901561,
+    "mape": 18.098282779219005,
+    "n_predictions": 938,
+    "k": 5
+  },
+  "training_date": "20261126",
+  "n_samples": 861,
+  "n_outliers_removed": 77,
+  "city": "ann_arbor",
+  "city_display_name": "Ann Arbor",
+  "city_state": "MI",
+  "city_center": {
+    "lat": 42.2808,
+    "lon": -83.743
+  },
+  "city_campus": {
+    "lat": 42.278,
+    "lon": -83.7382
+  },
+  "city_radius_miles": 8
+}

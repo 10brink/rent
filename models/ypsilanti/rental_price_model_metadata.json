@@ -4,65 +4,117 @@
     "Baths",
     "SqFt",
     "Property Type",
-    "Cluster_ID"
+    "Cluster_ID",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed"
   ],
   "categorical_features": [
     "Property Type",
     "Cluster_ID"
   ],
   "model_type": "CatBoostRegressor",
-  "model_file": "rental_price_model.cbm",
+  "model_file": "/Users/nicktenbrink/Documents/programming/rent/models/ypsilanti/rental_price_model.cbm",
+  "hyperparameters": {
+    "iterations": 250,
+    "learning_rate": 0.05,
+    "depth": 4,
+    "l2_leaf_reg": 8.0
+  },
   "cluster_centroids": {
     "0": {
-      "latitude": 42.242932776785715,
-      "longitude": -83.61991442857142,
-      "count": 112,
-      "name": "Midtown"
+      "latitude": 42.2580022625,
+      "longitude": -83.621811625,
+      "count": 24,
+      "name": "Huron Heights"
     },
     "1": {
+      "latitude": 42.24346854700855,
+      "longitude": -83.61907540170941,
+      "count": 117,
+      "name": "Midtown"
+    },
+    "2": {
+      "latitude": 42.24249251515151,
+      "longitude": -83.5933170909091,
+      "count": 33,
+      "name": "Miles/Garland"
+    },
+    "3": {
+      "latitude": 42.19870714285714,
+      "longitude": -83.67983842857143,
+      "count": 7,
+      "name": "Pittsfield Township"
+    },
+    "4": {
       "latitude": 42.2489755,
       "longitude": -83.6548591875,
       "count": 16,
       "name": "Westlawn"
     },
-    "2": {
-      "latitude": 42.210411119999996,
-      "longitude": -83.58110792,
-      "count": 10,
-      "name": "Huron River"
-    },
-    "3": {
-      "latitude": 42.19926475,
-      "longitude": -83.67972012499999,
-      "count": 8,
-      "name": "Pittsfield Township"
-    },
-    "4": {
-      "latitude": 42.25739057199999,
-      "longitude": -83.6216168,
-      "count": 25,
-      "name": "Huron Heights"
-    },
     "5": {
-      "latitude": 42.24260396774194,
-      "longitude": -83.60047625806455,
-      "count": 31,
-      "name": "Miles/Garland"
+      "latitude": 42.24600361818182,
+      "longitude": -83.56599527272725,
+      "count": 11,
+      "name": "East Ypsilanti"
     },
     "6": {
+      "latitude": 42.2032506,
+      "longitude": -83.58189531428572,
+      "count": 7,
+      "name": "Huron River"
+    },
+    "7": {
       "latitude": 42.321145,
       "longitude": -83.607473,
       "count": 1,
       "name": "Superior Township"
-    },
-    "7": {
-      "latitude": 42.24892856842104,
-      "longitude": -83.57434768421052,
-      "count": 19,
-      "name": "East Ypsilanti"
     }
   },
-  "cv_rmse": 212.90818437019863,
+  "cv_strategy": "GroupKFold(5, by=building, iqr=by_property_type)",
+  "cv_rmse": 256.0580954868026,
+  "cv_rmse_log": 0.2201386701453279,
+  "cv_mae": 168.6353337697209,
+  "cv_rmse_all": 480.8228249794127,
+  "cv_rmse_log_all": 0.25054064605441173,
+  "cv_metrics_by_type": {
+    "Apartment": {
+      "n": 144,
+      "cv_rmse": 174.80416063468928,
+      "cv_mae": 125.08528065738642,
+      "cv_rmse_log": 0.17435232406430237
+    },
+    "Condo": {
+      "n": 32,
+      "cv_rmse": 356.5083462235342,
+      "cv_mae": 246.6448209233963,
+      "cv_rmse_log": 0.3764216996757212
+    },
+    "Single Family": {
+      "n": 29,
+      "cv_rmse": 416.38267310761864,
+      "cv_mae": 300.9368744974868,
+      "cv_rmse_log": 0.1917797162218731
+    }
+  },
+  "target_transform": "log1p",
+  "time_rmse": 275.51427736090085,
+  "time_rmse_log": 0.18742650751951762,
+  "time_rmse_all": 275.51427736090085,
+  "time_split_date": "2026-01-31T00:00:00+00:00",
+  "comps_metrics": {
+    "mae": 233.52465116279072,
+    "rmse": 460.2763507608961,
+    "mape": 20.915218106333413,
+    "n_predictions": 215,
+    "k": 5
+  },
+  "training_date": "20261126",
+  "n_samples": 206,
+  "n_outliers_removed": 10,
   "city": "ypsilanti",
   "city_display_name": "Ypsilanti",
   "city_state": "MI",
@@ -70,5 +122,9 @@
     "lat": 42.2411,
     "lon": -83.6129
   },
-  "city_radius_miles": 5
+  "city_campus": {
+    "lat": 42.2506,
+    "lon": -83.6241
+  },
+  "city_radius_miles": 6
 }

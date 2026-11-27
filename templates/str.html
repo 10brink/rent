@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STR Dynamic Pricing &amp; Occupancy{% if city_names %} — {{ city_names|join(' + ') }}{% endif %}</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap');
+
+        :root {
+            --ink: #1f2a2a;
+            --muted: #445257;
+            --accent: #0f766e;
+            --accent-dark: #0b5b55;
+            --amber: #b45309;
+            --amber-bg: rgba(254, 243, 199, 0.92);
+            --rose: #be123c;
+            --rose-bg: rgba(255, 228, 230, 0.92);
+            --panel: rgba(255, 255, 255, 0.9);
+            --panel-strong: rgba(255, 255, 255, 0.97);
+            --shadow: 0 24px 70px rgba(12, 30, 32, 0.28);
+            --border: rgba(15, 118, 110, 0.2);
+            --city-bg: url('/static/annarbor.webp');
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Source Sans 3', sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            padding: 40px 20px 64px;
+            background: var(--city-bg) left center / auto 100% repeat-x fixed;
+            color: var(--ink);
+            position: relative;
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background:
+                linear-gradient(135deg, rgba(250, 244, 233, 0.68), rgba(215, 237, 232, 0.45)),
+                linear-gradient(180deg, rgba(12, 30, 32, 0.25), rgba(12, 30, 32, 0.12));
+            pointer-events: none;
+            z-index: 0;
+        }
+        .page-wrap {
+            max-width: 960px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
+        }
+        .header-bar {
+            text-align: center;
+            margin-bottom: 22px;
+        }
+        h1 {
+            font-family: 'Fraunces', serif;
+            color: #14201f;
+            font-size: clamp(1.85rem, 2.2vw + 1.4rem, 2.8rem);
+            margin: 0 0 6px;
+            letter-spacing: 0.3px;
+        }
+        .subtitle {
+            margin: 0;
+            color: #2f4341;
+            font-size: 15px;
+            font-weight: 500;
+        }
+        .card {
+            background: var(--panel);
+            padding: 28px 30px;
+            border-radius: 18px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            margin-bottom: 20px;
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 14px 16px;
+        }
+        .col-12 { grid-column: span 12; }
+        .col-6 { grid-column: span 6; }
+        .col-4 { grid-column: span 4; }
+        .col-3 { grid-column: span 3; }
+
+        @media (max-width: 720px) {
+            .col-6, .col-4, .col-3 { grid-column: span 12; }
+            .card { padding: 20px; }
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        input, select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid rgba(31, 42, 42, 0.16);
+            border-radius: 10px;
+            font-size: 15px;
+            background: var(--panel-strong);
+            color: var(--ink);
+            font-family: inherit;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+        }
+        .preset-row {
+            margin-top: 14px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .preset-label {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+            margin-right: 4px;
+        }
+        .preset-chip {
+            border: 1px solid rgba(15, 118, 110, 0.28);
+            background: rgba(255, 255, 255, 0.85);
+            color: #164e4a;
+            font-size: 12.5px;
+            font-weight: 600;
+            padding: 5px 11px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            width: auto;
+        }
+        .preset-chip:hover {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+        }
+        .submit-btn {
+            margin-top: 18px;
+            width: 100%;
+            padding: 13px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .submit-btn:hover { background: var(--accent-dark); }
+        .submit-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+
+        .results-shell { display: none; }
+        .results-shell.show { display: block; }
+
+        .banner-note {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            background: rgba(15, 118, 110, 0.09);
+            border: 1px solid rgba(15, 118, 110, 0.22);
+            color: #1d403d;
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        .kpi {
+            background: var(--panel-strong);
+            border: 1px solid rgba(15, 118, 110, 0.16);
+            border-radius: 14px;
+            padding: 14px 16px;
+        }
+        .kpi-primary {
+            background: linear-gradient(135deg, rgba(15, 118, 110, 0.12), rgba(255, 255, 255, 0.96));
+            border-color: rgba(15, 118, 110, 0.35);
+        }
+        .kpi-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--muted);
+            font-weight: 700;
+        }
+        .kpi-value {
+            font-family: 'Fraunces', serif;
+            font-size: 28px;
+            font-weight: 700;
+            color: #0d4a44;
+            margin: 4px 0 2px;
+        }
+        .kpi-sub {
+            font-size: 12.5px;
+            color: #4f6360;
+        }
+
+        .driver-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(31, 42, 42, 0.14);
+            color: var(--ink);
+        }
+        .badge-event-3 {
+            background: var(--rose-bg);
+            border-color: rgba(190, 18, 60, 0.35);
+            color: #881337;
+        }
+        .badge-event-2 {
+            background: var(--amber-bg);
+            border-color: rgba(180, 83, 9, 0.35);
+            color: #78350f;
+        }
+        .badge-event-1 {
+            background: rgba(204, 251, 241, 0.9);
+            border-color: rgba(15, 118, 110, 0.3);
+            color: #115e59;
+        }
+
+        .two-col {
+            display: grid;
+            grid-template-columns: 1.25fr 1fr;
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 780px) {
+            .two-col { grid-template-columns: 1fr; }
+        }
+        .subpanel {
+            background: var(--panel-strong);
+            border: 1px solid rgba(15, 118, 110, 0.16);
+            border-radius: 14px;
+            padding: 16px 18px;
+        }
+        .subpanel h3 {
+            margin: 0 0 8px;
+            font-size: 15px;
+            color: #143633;
+        }
+        .subpanel-note {
+            margin: 0 0 10px;
+            font-size: 12.5px;
+            color: #546966;
+        }
+
+        .compare-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            padding: 8px 0;
+            border-bottom: 1px dashed rgba(31, 42, 42, 0.12);
+            font-size: 14px;
+        }
+        .compare-row:last-child { border-bottom: none; }
+        .compare-row strong { color: #0f4c46; }
+        .delta-pos { color: #0f766e; font-weight: 700; }
+        .delta-neg { color: #be123c; font-weight: 700; }
+
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+            gap: 8px;
+        }
+        .day-cell {
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid rgba(31, 42, 42, 0.12);
+            border-radius: 11px;
+            padding: 9px 10px;
+            cursor: pointer;
+            transition: transform 0.12s ease, border-color 0.12s ease;
+        }
+        .day-cell:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent);
+        }
+        .day-cell.tier-3 {
+            background: linear-gradient(180deg, rgba(255, 228, 230, 0.92), #fff);
+            border-color: rgba(190, 18, 60, 0.35);
+        }
+        .day-cell.tier-2 {
+            background: linear-gradient(180deg, rgba(254, 243, 199, 0.92), #fff);
+            border-color: rgba(180, 83, 9, 0.32);
+        }
+        .day-cell.weekend-only {
+            background: linear-gradient(180deg, rgba(204, 251, 241, 0.6), #fff);
+            border-color: rgba(15, 118, 110, 0.28);
+        }
+        .day-top {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #546966;
+            font-weight: 600;
+        }
+        .day-price {
+            font-family: 'Fraunces', serif;
+            font-size: 19px;
+            font-weight: 700;
+            color: #133835;
+            margin: 3px 0 1px;
+        }
+        .day-occ {
+            font-size: 11.5px;
+            color: #3f5855;
+        }
+        .day-tag {
+            margin-top: 4px;
+            font-size: 10.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #881337;
+        }
+        .day-cell.tier-2 .day-tag { color: #92400e; }
+        .day-cell.tier-1 .day-tag { color: #0f766e; }
+
+        .error-box {
+            padding: 16px;
+            border-radius: 12px;
+            background: rgba(255, 235, 238, 0.96);
+            color: #b91c1c;
+            font-weight: 600;
+            text-align: center;
+        }
+        .page-footer {
+            margin-top: 18px;
+            text-align: center;
+            color: #2f4341;
+            font-size: 13.5px;
+        }
+        .page-footer a {
+            color: var(--accent-dark);
+            text-decoration: none;
+            font-weight: 700;
+        }
+        .page-footer a:hover { text-decoration: underline; }
+        .footer-sep { margin: 0 10px; color: #64748b; }
+        svg.elasticity-svg { width: 100%; height: auto; display: block; }
+    </style>
+</head>
+<body>
+    <div class="page-wrap">
+        <div class="header-bar">
+            <h1>STR Dynamic Pricing &amp; Occupancy</h1>
+            <p class="subtitle">
+                CatBoost MultiQuantile ADR + Monotonic Occupancy RevPAN Optimizer &middot;
+                {% if city_names %}{{ city_names|join(' &middot; ') }}{% else %}Ann Arbor &amp; Michigan{% endif %}
+            </p>
+        </div>
+
+        <div class="card">
+            <form id="str-form">
+                <div class="form-grid">
+                    <div class="col-6">
+                        <label for="address">Property Address</label>
+                        <input type="text" id="address" value="832 Packard St, Ann Arbor, MI 48104" required>
+                    </div>
+                    <div class="col-3">
+                        <label for="check_in_date">Check-In Date</label>
+                        <input type="date" id="check_in_date" value="{{ default_check_in }}" required>
+                    </div>
+                    <div class="col-3">
+                        <label for="horizon_days">Calendar Horizon</label>
+                        <select id="horizon_days">
+                            <option value="7">7 nights</option>
+                            <option value="14">14 nights</option>
+                            <option value="30" selected>30 nights</option>
+                            <option value="60">60 nights</option>
+                        </select>
+                    </div>
+
+                    <div class="col-3">
+                        <label for="sqft">Square Feet</label>
+                        <input type="number" id="sqft" value="1100" min="100" max="10000" required>
+                    </div>
+                    <div class="col-3">
+                        <label for="beds">Bedrooms</label>
+                        <select id="beds">
+                            <option value="0">Studio (0)</option>
+                            <option value="1">1</option>
+                            <option value="2" selected>2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                            <option value="5">5+</option>
+                        </select>
+                    </div>
+                    <div class="col-3">
+                        <label for="baths">Bathrooms</label>
+                        <select id="baths">
+                            <option value="1">1</option>
+                            <option value="1.5" selected>1.5</option>
+                            <option value="2">2</option>
+                            <option value="2.5">2.5</option>
+                            <option value="3">3+</option>
+                        </select>
+                    </div>
+                    <div class="col-3">
+                        <label for="property_type">Property Type</label>
+                        <select id="property_type">
+                            <option value="Apartment">Apartment</option>
+                            <option value="Condo">Condo</option>
+                            <option value="Townhouse">Townhouse</option>
+                            <option value="Single Family" selected>Single Family</option>
+                            <option value="Multi-Family">Multi-Family</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label for="lead_time_days">Booking Lead Time (days ahead — blank = auto from today)</label>
+                        <input type="number" id="lead_time_days" placeholder="Auto (check-in minus today)" min="0" max="365">
+                    </div>
+                    <div class="col-6">
+                        <label for="marginal_cost">Marginal Cost / Booked Night ($ utilities/wear/turnover)</label>
+                        <input type="number" id="marginal_cost" value="18" min="0" max="300" step="1">
+                    </div>
+                </div>
+
+                <div class="preset-row">
+                    <span class="preset-label">Ann Arbor Demand Spikes:</span>
+                    <button type="button" class="preset-chip" data-date="2026-11-07" data-lead="45">U-M vs. MSU (Nov 7)</button>
+                    <button type="button" class="preset-chip" data-date="2026-09-12" data-lead="60">U-M vs. Oklahoma (Sep 12)</button>
+                    <button type="button" class="preset-chip" data-date="2026-07-16" data-lead="30">Ann Arbor Art Fair (Jul 16)</button>
+                    <button type="button" class="preset-chip" data-date="2026-05-01" data-lead="75">U-M Commencement (May 1)</button>
+                    <button type="button" class="preset-chip" data-date="2026-08-26" data-lead="35">U-M Move-In (Aug 26)</button>
+                    <button type="button" class="preset-chip" data-date="2027-01-20" data-lead="7">Quiet Winter Wed (Jan 20)</button>
+                </div>
+
+                <button type="submit" id="submit-btn" class="submit-btn">Optimize Nightly Pricing &amp; Forecast Occupancy</button>
+            </form>
+        </div>
+
+        <div id="results-shell" class="results-shell">
+            <div id="results-container" class="card"></div>
+        </div>
+
+        <div class="page-footer">
+            <a href="/">Monthly Rent Predictor (LTR)</a>
+            <span class="footer-sep">&middot;</span>
+            <a href="/methodology">Methodology &amp; Metrics</a>
+            <span class="footer-sep">&middot;</span>
+            <a href="/averages">Average Rents by City</a>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('str-form');
+        const submitBtn = document.getElementById('submit-btn');
+        const resultsShell = document.getElementById('results-shell');
+        const resultsContainer = document.getElementById('results-container');
+
+        const backgroundByCity = {
+            ann_arbor: "url('/static/annarbor.webp')",
+            ypsilanti: "url('/static/ypsi.webp')",
+            lansing: "url('/static/spartanStadium.webp')",
+            east_lansing: "url('/static/spartanStadium.webp')"
+        };
+
+        const escapeHtml = (v) => String(v ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
+        document.querySelectorAll('.preset-chip').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.getElementById('check_in_date').value = btn.dataset.date;
+                document.getElementById('lead_time_days').value = btn.dataset.lead || '';
+                form.requestSubmit();
+            });
+        });
+
+        function buildElasticitySvg(curve, optimalPrice) {
+            if (!Array.isArray(curve) || curve.length < 2) return '';
+            const W = 460, H = 195, padL = 44, padR = 44, padT = 18, padB = 30;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+
+            const prices = curve.map(c => c.price);
+            const revpans = curve.map(c => c.expected_revpan);
+            const minP = Math.min(...prices), maxP = Math.max(...prices) || minP + 1;
+            const maxRev = Math.max(...revpans, 1) * 1.12;
+
+            const xAt = (p) => padL + ((p - minP) / Math.max(maxP - minP, 1)) * plotW;
+            const yOcc = (occ) => padT + (1 - occ) * plotH;
+            const yRev = (rev) => padT + (1 - rev / maxRev) * plotH;
+
+            const occPath = curve.map((c, i) => `${i === 0 ? 'M' : 'L'}${xAt(c.price).toFixed(1)},${yOcc(c.occupancy_prob).toFixed(1)}`).join(' ');
+            const revPath = curve.map((c, i) => `${i === 0 ? 'M' : 'L'}${xAt(c.price).toFixed(1)},${yRev(c.expected_revpan).toFixed(1)}`).join(' ');
+
+            const optX = xAt(Math.max(minP, Math.min(maxP, optimalPrice)));
+            const bestPt = curve.reduce((a, b) => (b.expected_net_revpan > a.expected_net_revpan ? b : a), curve[0]);
+
+            return `
+                <svg class="elasticity-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price elasticity and expected RevPAN curve">
+                    <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1"/>
+                    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1"/>
+                    <line x1="${W - padR}" y1="${padT}" x2="${W - padR}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1"/>
+
+                    <line x1="${optX.toFixed(1)}" y1="${padT}" x2="${optX.toFixed(1)}" y2="${padT + plotH}" stroke="#0f766e" stroke-dasharray="4 3" stroke-width="1.5"/>
+
+                    <path d="${occPath}" fill="none" stroke="#2563eb" stroke-width="2.4"/>
+                    <path d="${revPath}" fill="none" stroke="#0f766e" stroke-width="2.6"/>
+
+                    <circle cx="${xAt(bestPt.price).toFixed(1)}" cy="${yRev(bestPt.expected_revpan).toFixed(1)}" r="4.5" fill="#0f766e"/>
+
+                    <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10" fill="#2563eb">100%</text>
+                    <text x="${padL - 6}" y="${padT + plotH}" text-anchor="end" font-size="10" fill="#2563eb">0%</text>
+                    <text x="${W - padR + 6}" y="${padT + 4}" text-anchor="start" font-size="10" fill="#0f766e">$${Math.round(maxRev)}</text>
+                    <text x="${W - padR + 6}" y="${padT + plotH}" text-anchor="start" font-size="10" fill="#0f766e">$0</text>
+
+                    <text x="${padL}" y="${H - 8}" text-anchor="start" font-size="10.5" fill="#475569">$${minP}</text>
+                    <text x="${optX.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f766e">Opt $${optimalPrice}</text>
+                    <text x="${W - padR}" y="${H - 8}" text-anchor="end" font-size="10.5" fill="#475569">$${maxP}</text>
+
+                    <text x="${padL + 6}" y="${padT + 12}" font-size="10.5" font-weight="600" fill="#2563eb">Blue: Booking Prob (Monotonic)</text>
+                    <text x="${W - padR - 6}" y="${padT + 12}" text-anchor="end" font-size="10.5" font-weight="600" fill="#0f766e">Teal: Expected RevPAN</text>
+                </svg>
+            `;
+        }
+
+        function renderResults(data) {
+            if (backgroundByCity[data.city]) {
+                document.body.style.setProperty('--city-bg', backgroundByCity[data.city]);
+            }
+
+            const n = data.check_in_night;
+            const s = data.summary;
+            const vm = data.validation_metrics || {};
+
+            const sourceLabel = data.data_source === 'external_csv'
+                ? 'Trained on imported market STR CSV'
+                : 'Calibrated Michigan STR panel (anchored to RentCast LTR listings, MI events & weather)';
+
+            const evTier = n.event ? n.event.tier : 0;
+            const eventBadge = n.event && n.event.name
+                ? `<span class="badge badge-event-${evTier}">${escapeHtml(n.event.name)} &middot; Tier ${evTier} (${escapeHtml(n.event.distance_mi)} mi to venue)</span>`
+                : `<span class="badge">No Major Local Event (${escapeHtml(n.day_name)})</span>`;
+
+            const weatherBadge = n.weather
+                ? `<span class="badge">High ${escapeHtml(n.weather.temp_max_f)}&deg;F (${n.weather.temp_anomaly_f >= 0 ? '+' : ''}${escapeHtml(n.weather.temp_anomaly_f)}&deg;F vs normal${n.weather.is_snow_or_storm ? ', Storm/Snow' : ''})</span>`
+                : '';
+
+            const locBadge = `<span class="badge">${escapeHtml(data.city_name)} &middot; ${escapeHtml(data.neighborhood)} (${escapeHtml(data.distance_from_campus_mi)} mi to campus)</span>`;
+
+            const netDeltaClass = s.str_vs_ltr_net_delta >= 0 ? 'delta-pos' : 'delta-neg';
+            const netSign = s.str_vs_ltr_net_delta >= 0 ? '+' : '-';
+
+            const calHtml = (data.calendar || []).map((day) => {
+                const tier = day.event ? day.event.tier : 0;
+                const cls = tier >= 3 ? 'tier-3' : (tier === 2 ? 'tier-2' : (tier === 1 ? 'tier-1' : (day.is_weekend ? 'weekend-only' : '')));
+                const tag = day.event && day.event.name ? day.event.name : (day.is_weekend ? 'Weekend' : '');
+                return `
+                    <div class="day-cell ${cls}" data-date="${escapeHtml(day.date)}" title="Click to inspect ${escapeHtml(day.date)}">
+                        <div class="day-top">
+                            <span>${escapeHtml(day.day_name)}</span>
+                            <span>${escapeHtml(day.date.slice(5))}</span>
+                        </div>
+                        <div class="day-price">$${Number(day.optimal_price).toLocaleString()}</div>
+                        <div class="day-occ">${Math.round(day.optimal_occupancy_prob * 100)}% occ &middot; $${Math.round(day.expected_revpan)} RevPAN</div>
+                        <div class="day-tag">${escapeHtml(tag)}</div>
+                    </div>
+                `;
+            }).join('');
+
+            resultsContainer.innerHTML = `
+                <div class="banner-note">
+                    <span><strong>Data &amp; Validation:</strong> ${escapeHtml(sourceLabel)}</span>
+                    <span>P50 MAPE: <strong>${escapeHtml(vm.adr_p50_mape_pct ?? 'n/a')}%</strong> &middot; 80% Band Cov: <strong>${vm.interval_80_coverage != null ? Math.round(vm.interval_80_coverage * 100) + '%' : 'n/a'}</strong> &middot; Occ AUC: <strong>${escapeHtml(vm.occ_roc_auc ?? 'n/a')}</strong></span>
+                </div>
+
+                <div class="kpi-grid">
+                    <div class="kpi kpi-primary">
+                        <div class="kpi-title">Optimal Nightly Rate (${escapeHtml(n.date)})</div>
+                        <div class="kpi-value">$${Number(n.optimal_price).toLocaleString()}<span style="font-size:15px;font-weight:500;">/night</span></div>
+                        <div class="kpi-sub">Market Quantiles: $${n.quantiles.p10} (P10) &middot; $${n.quantiles.p50} (P50) &middot; $${n.quantiles.p90} (P90)</div>
+                    </div>
+                    <div class="kpi">
+                        <div class="kpi-title">Predicted Occupancy</div>
+                        <div class="kpi-value">${Math.round(n.optimal_occupancy_prob * 100)}%</div>
+                        <div class="kpi-sub">At P50 ($${n.quantiles.p50}): ${Math.round(n.market_p50_occupancy_prob * 100)}% occ</div>
+                    </div>
+                    <div class="kpi">
+                        <div class="kpi-title">Expected RevPAN</div>
+                        <div class="kpi-value">$${Math.round(n.expected_revpan).toLocaleString()}</div>
+                        <div class="kpi-sub">Net after marginal cost: $${Math.round(n.expected_net_revpan)}/night</div>
+                    </div>
+                    <div class="kpi">
+                        <div class="kpi-title">${data.horizon_days}-Day Avg ADR &amp; Occ</div>
+                        <div class="kpi-value">$${Number(s.avg_optimal_adr).toLocaleString()}</div>
+                        <div class="kpi-sub">${s.avg_occupancy_pct}% avg occ (${s.expected_booked_nights_30d} nights/30d)</div>
+                    </div>
+                </div>
+
+                <div class="driver-strip">
+                    ${eventBadge}
+                    ${weatherBadge}
+                    ${locBadge}
+                </div>
+
+                <div class="two-col">
+                    <div class="subpanel">
+                        <h3>Price Elasticity &amp; RevPAN Curve (${escapeHtml(n.date)})</h3>
+                        <p class="subpanel-note">Monotonic CatBoost occupancy probability strictly decreases with price; optimizer picks the peak expected net RevPAN.</p>
+                        ${buildElasticitySvg(n.elasticity_curve, n.optimal_price)}
+                    </div>
+                    <div class="subpanel">
+                        <h3>30-Day STR vs. Static Monthly Rent (LTR)</h3>
+                        <p class="subpanel-note">Anchored to our city CatBoost LTR model for this exact address &amp; unit profile.</p>
+                        <div class="compare-row">
+                            <span>Projected 30d STR Gross Revenue</span>
+                            <strong>$${Number(s.projected_30d_gross_revenue).toLocaleString()}/mo</strong>
+                        </div>
+                        <div class="compare-row">
+                            <span>Projected 30d STR Net (after turnover + ~15% ops)</span>
+                            <strong>$${Number(s.projected_30d_net_revenue).toLocaleString()}/mo</strong>
+                        </div>
+                        <div class="compare-row">
+                            <span>Static Long-Term Rent Baseline (LTR Model)</span>
+                            <strong>$${Number(s.ltr_monthly_baseline).toLocaleString()}/mo</strong>
+                        </div>
+                        <div class="compare-row">
+                            <span>Net STR vs. LTR Monthly Delta</span>
+                            <span class="${netDeltaClass}">${netSign}$${Math.abs(Number(s.str_vs_ltr_net_delta)).toLocaleString()}/mo</span>
+                        </div>
+                        <div class="compare-row">
+                            <span>Peak Night in Window</span>
+                            <strong>$${Number(s.peak_night.optimal_price).toLocaleString()} (${escapeHtml(s.peak_night.date)}${s.peak_night.event_name ? ' &middot; ' + escapeHtml(s.peak_night.event_name) : ''})</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="subpanel">
+                    <h3>${data.horizon_days}-Night Dynamic Pricing Calendar <span style="font-weight:400;font-size:12.5px;color:#546966;">(click any date to jump &amp; view its elasticity curve)</span></h3>
+                    <div class="calendar-grid">${calHtml}</div>
+                </div>
+            `;
+
+            resultsContainer.querySelectorAll('.day-cell').forEach((el) => {
+                el.addEventListener('click', () => {
+                    document.getElementById('check_in_date').value = el.dataset.date;
+                    document.getElementById('lead_time_days').value = '';
+                    form.requestSubmit();
+                });
+            });
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Running MultiQuantile ADR + RevPAN Optimizer...';
+            resultsShell.classList.add('show');
+            resultsContainer.innerHTML = '<div style="text-align:center;padding:24px;color:#445257;">Scoring property, event proximity, weather &amp; price-elasticity curve...</div>';
+
+            const leadRaw = document.getElementById('lead_time_days').value.trim();
+            const payload = {
+                address: document.getElementById('address').value,
+                sqft: parseInt(document.getElementById('sqft').value, 10),
+                beds: parseInt(document.getElementById('beds').value, 10),
+                baths: parseFloat(document.getElementById('baths').value),
+                property_type: document.getElementById('property_type').value,
+                check_in_date: document.getElementById('check_in_date').value,
+                horizon_days: parseInt(document.getElementById('horizon_days').value, 10),
+                lead_time_days: leadRaw === '' ? null : parseInt(leadRaw, 10),
+                marginal_cost: parseFloat(document.getElementById('marginal_cost').value || '18')
+            };
+
+            try {
+                const resp = await fetch('/api/str/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    resultsContainer.innerHTML = `<div class="error-box">${escapeHtml(data.error || 'Prediction failed')}</div>`;
+                } else {
+                    renderResults(data);
+                }
+            } catch (err) {
+                resultsContainer.innerHTML = `<div class="error-box">Request failed: ${escapeHtml(err.message)}</div>`;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Optimize Nightly Pricing & Forecast Occupancy';
+            }
+        });
+    </script>
+</body>
+</html>

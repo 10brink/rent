@@ -24,9 +24,7 @@ As a library:
 import json
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
 from catboost import CatBoostRegressor
-from xgboost import XGBRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split, cross_val_score
@@ -35,6 +33,16 @@ from sklearn.preprocessing import OneHotEncoder
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
+
+from inference import (
+    find_nearest_cluster,
+    geocode_address,
+    haversine_distance,
+    load_saved_model,
+    normalize_address,
+    normalize_property_type,
+    predict_price,
+)
 
 
 def clean_outliers(df: pd.DataFrame, verbose: bool = False) -> pd.DataFrame:
@@ -308,6 +316,8 @@ def run_cross_validation(X: pd.DataFrame, y: pd.Series, cat_features: list) -> N
 
 def plot_feature_importance(model: CatBoostRegressor, feature_names: list, output_path: str) -> None:
     """Extract and plot feature importances."""
+    import matplotlib.pyplot as plt
+
     importances = model.get_feature_importance()
 
     # Sort by importance
@@ -393,6 +403,7 @@ def compare_models(X_train, X_test, y_train, y_test, X, y, cat_features, numeric
     print("\n" + "="*50)
     print("XGBOOST")
     print("="*50)
+    from xgboost import XGBRegressor
     xgb_pipeline = create_sklearn_pipeline(
         XGBRegressor(n_estimators=500, learning_rate=0.1, max_depth=6, random_state=42, verbosity=0),
         numeric_features, cat_features
@@ -435,6 +446,8 @@ def compare_models(X_train, X_test, y_train, y_test, X, y, cat_features, numeric
 
 def plot_comparison(results: list, output_path: str) -> None:
     """Plot model comparison."""
+    import matplotlib.pyplot as plt
+
     models = [r[0] for r in results]
     test_rmse = [r[1] for r in results]
     cv_rmse = [r[2] for r in results]
@@ -482,152 +495,6 @@ def compute_cluster_centroids(filepath: str) -> dict:
     return centroids
 
 
-def find_nearest_cluster(lat: float, lon: float, centroids: dict) -> int:
-    """Find the nearest cluster based on Euclidean distance to centroids."""
-    min_dist = float('inf')
-    nearest_cluster = 0
-    for cid, centroid in centroids.items():
-        dist = (lat - centroid['latitude'])**2 + (lon - centroid['longitude'])**2
-        if dist < min_dist:
-            min_dist = dist
-            nearest_cluster = cid
-    return nearest_cluster
-
-
-def normalize_address(address: str) -> list:
-    """
-    Generate address variations to improve geocoding success.
-    Returns a list of addresses to try, starting with the original.
-    """
-    import re
-
-    variations = [address]
-
-    def add_variation(value: str) -> None:
-        cleaned = re.sub(r'\s+', ' ', value).strip()
-        if cleaned and cleaned not in variations:
-            variations.append(cleaned)
-
-    # Common abbreviation mappings
-    abbreviations = {
-        r'\bSt\b\.?': 'Street',
-        r'\bRd\b\.?': 'Road',
-        r'\bAve\b\.?': 'Avenue',
-        r'\bBlvd\b\.?': 'Boulevard',
-        r'\bDr\b\.?': 'Drive',
-        r'\bLn\b\.?': 'Lane',
-        r'\bCt\b\.?': 'Court',
-        r'\bPl\b\.?': 'Place',
-        r'\bCir\b\.?': 'Circle',
-        r'\bPkwy\b\.?': 'Parkway',
-        r'\bHwy\b\.?': 'Highway',
-        r'\bApt\b\.?\s*#?\d*': '',
-        r'\bUnit\b\.?\s*#?\d*': '',
-        r'\b#\d+': '',
-    }
-
-    # State abbreviations
-    state_abbrevs = {
-        r'\bMI\b': 'Michigan',
-        r'\bOH\b': 'Ohio',
-        r'\bIN\b': 'Indiana',
-    }
-
-    # Try merging the last two words of a street name (e.g., "May Apple" -> "Mayapple")
-    stripped = re.sub(r'[.,]', '', address).strip()
-    tokens = re.split(r'\s+', stripped)
-    suffixes = {
-        'st', 'street', 'rd', 'road', 'ave', 'avenue', 'blvd', 'boulevard',
-        'dr', 'drive', 'ln', 'lane', 'ct', 'court', 'pl', 'place',
-        'cir', 'circle', 'pkwy', 'parkway', 'hwy', 'highway'
-    }
-    for idx, token in enumerate(tokens):
-        if token.lower() in suffixes and idx >= 3:
-            merged = tokens[:]
-            merged[idx - 2:idx] = [''.join(tokens[idx - 2:idx])]
-            add_variation(' '.join(merged))
-            break
-
-    # Try expanding street abbreviations
-    expanded = address
-    for abbrev, full in abbreviations.items():
-        expanded = re.sub(abbrev, full, expanded, flags=re.IGNORECASE)
-    if expanded != address:
-        variations.append(expanded)
-
-    # Try expanding state abbreviations
-    state_expanded = address
-    for abbrev, full in state_abbrevs.items():
-        state_expanded = re.sub(abbrev, full, state_expanded, flags=re.IGNORECASE)
-    if state_expanded != address:
-        variations.append(state_expanded)
-
-    # Try both expansions
-    both_expanded = expanded
-    for abbrev, full in state_abbrevs.items():
-        both_expanded = re.sub(abbrev, full, both_expanded, flags=re.IGNORECASE)
-    if both_expanded not in variations:
-        variations.append(both_expanded)
-
-    # Try removing zip code
-    no_zip = re.sub(r'\b\d{5}(-\d{4})?\b', '', address).strip().rstrip(',')
-    if no_zip != address and no_zip not in variations:
-        variations.append(no_zip)
-
-    # Try inserting commas between street, city, and state if missing
-    comma_pattern = r'^\s*(.+?)\s+([A-Za-z]+(?:\s+[A-Za-z]+){0,2})\s+(MI|Michigan|OH|Ohio|IN|Indiana)\s*$'
-    for addr in list(variations):
-        if ',' in addr:
-            continue
-        match = re.match(comma_pattern, addr, flags=re.IGNORECASE)
-        if match:
-            street, city, state = match.groups()
-            add_variation(f"{street}, {city}, {state}")
-        with_state_comma = re.sub(r'\s+(MI|Michigan|OH|Ohio|IN|Indiana)\b', r', \1', addr, flags=re.IGNORECASE)
-        if with_state_comma != addr:
-            add_variation(with_state_comma)
-
-    # Try removing punctuation
-    no_punct = re.sub(r'[.,]', '', address)
-    add_variation(no_punct)
-
-    # Try removing street suffix entirely (last resort)
-    no_suffix = re.sub(r'\b(St|Street|Rd|Road|Ave|Avenue|Blvd|Boulevard|Dr|Drive|Ln|Lane|Ct|Court|Pl|Place|Cir|Circle)\b\.?', '', address, flags=re.IGNORECASE)
-    no_suffix = re.sub(r'\s+', ' ', no_suffix).strip()
-    if no_suffix not in variations:
-        variations.append(no_suffix)
-
-    return variations
-
-
-def geocode_address(address: str) -> tuple:
-    """
-    Convert an address to lat/long coordinates using Nominatim (OpenStreetMap).
-    Tries multiple address variations to improve success rate.
-
-    Returns (latitude, longitude) or raises ValueError if not found.
-    """
-    import urllib.request
-    import urllib.parse
-
-    variations = normalize_address(address)
-
-    for addr in variations:
-        encoded_address = urllib.parse.quote(addr)
-        url = f"https://nominatim.openstreetmap.org/search?q={encoded_address}&format=json&limit=1"
-
-        req = urllib.request.Request(url, headers={'User-Agent': 'RentalPricePredictor/1.0'})
-        try:
-            with urllib.request.urlopen(req, timeout=10) as response:
-                data = json.loads(response.read().decode())
-            if data:
-                return float(data[0]['lat']), float(data[0]['lon'])
-        except Exception:
-            continue
-
-    raise ValueError(f"Could not geocode address: {address}")
-
-
 def save_model(model: CatBoostRegressor, feature_names: list, cat_features: list,
                output_path: str = 'rental_price_model.cbm',
                cluster_centroids: dict = None,
@@ -651,92 +518,6 @@ def save_model(model: CatBoostRegressor, feature_names: list, cat_features: list
 
     print(f"\nModel saved to: {output_path}")
     print(f"Metadata saved to: {metadata_path}")
-
-
-def load_saved_model(model_path: str = None, city: str = None) -> tuple:
-    """
-    Load a saved CatBoost model and its metadata.
-
-    Args:
-        model_path: Direct path to model file (takes precedence if provided)
-        city: City slug to load model for (uses city config paths)
-
-    Returns:
-        tuple of (model, metadata)
-    """
-    if model_path is None and city is None:
-        # Default to legacy path for backwards compatibility
-        model_path = 'rental_price_model.cbm'
-
-    if city is not None:
-        from city_config import CityConfig
-        config = CityConfig(city)
-        model_path = str(config.model_path)
-        metadata_path = str(config.metadata_path)
-    else:
-        metadata_path = model_path.replace('.cbm', '_metadata.json')
-
-    model = CatBoostRegressor()
-    model.load_model(model_path)
-
-    with open(metadata_path, 'r') as f:
-        metadata = json.load(f)
-
-    return model, metadata
-
-
-def predict_price(model: CatBoostRegressor, beds: int, baths: float, sqft: int,
-                  property_type: str, cluster_id: int = None,
-                  lat: float = None, lon: float = None,
-                  address: str = None, metadata: dict = None,
-                  extra_features: dict = None) -> float:
-    """
-    Make a single prediction using the loaded model.
-
-    Provide cluster_id directly, OR provide (lat, lon), OR provide address.
-    If using lat/lon or address, metadata with cluster_centroids is required.
-    """
-    if cluster_id is None:
-        if metadata is None or 'cluster_centroids' not in metadata:
-            raise ValueError("metadata with cluster_centroids required when not providing cluster_id")
-
-        centroids = metadata['cluster_centroids']
-        # Convert string keys back to int (JSON serialization converts int keys to strings)
-        centroids = {int(k): v for k, v in centroids.items()}
-
-        if address is not None:
-            lat, lon = geocode_address(address)
-            print(f"Geocoded '{address}' to ({lat:.4f}, {lon:.4f})")
-
-        if lat is None or lon is None:
-            raise ValueError("Must provide cluster_id, (lat, lon), or address")
-
-        cluster_id = find_nearest_cluster(lat, lon, centroids)
-        print(f"Assigned to Cluster {cluster_id}")
-
-    row = {
-        'Beds': beds,
-        'Baths': baths,
-        'SqFt': sqft,
-        'Property Type': property_type,
-        'Cluster_ID': str(cluster_id)
-    }
-    if extra_features:
-        row.update(extra_features)
-
-    feature_names = metadata.get('feature_names') if metadata else None
-    if feature_names:
-        missing = [name for name in feature_names if name not in row]
-        if missing:
-            raise ValueError(f"Missing features for prediction: {missing}")
-        X = pd.DataFrame([[row[name] for name in feature_names]], columns=feature_names)
-    else:
-        X = pd.DataFrame([row])
-    pred = model.predict(X)[0]
-    if metadata and metadata.get('target_transform') == 'log1p':
-        pred = np.expm1(pred)
-        pred = max(pred, 0)
-    return pred
 
 
 def print_outlier_stats(stats: dict) -> None:

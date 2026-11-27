@@ -1,0 +1,161 @@
+{
+  "_comment": "Michigan & Ann Arbor STR local demand spike calendar. Tiers: 1=moderate, 2=major, 3=mega. Eve nights (e.g. Friday before Saturday game) automatically inherit elevated demand when eve_nights > 0.",
+  "us_holiday_weekends": [
+    {"name": "New Year's Eve", "month": 12, "day": 31, "duration_days": 1, "tier": 2, "category": "holiday"},
+    {"name": "Memorial Day Weekend", "rule": "last_monday_may", "offset_days": -2, "duration_days": 3, "tier": 2, "category": "holiday"},
+    {"name": "Independence Day", "month": 7, "day": 4, "duration_days": 2, "tier": 2, "category": "holiday"},
+    {"name": "Labor Day Weekend", "rule": "first_monday_sep", "offset_days": -2, "duration_days": 3, "tier": 2, "category": "holiday"},
+    {"name": "Thanksgiving Weekend", "rule": "fourth_thursday_nov", "offset_days": -1, "duration_days": 4, "tier": 1, "category": "holiday"}
+  ],
+  "cities": {
+    "ann_arbor": {
+      "venues": {
+        "michigan_stadium": {"name": "Michigan Stadium (The Big House)", "lat": 42.2658, "lon": -83.7486},
+        "central_campus": {"name": "U-M Central Campus", "lat": 42.2780, "lon": -83.7382},
+        "downtown_state": {"name": "Downtown / State St", "lat": 42.2793, "lon": -83.7436},
+        "crisler_center": {"name": "Crisler Center", "lat": 42.2651, "lon": -83.7467}
+      },
+      "events": [
+        {"name": "Ann Arbor Film Festival", "start_date": "2024-03-26", "end_date": "2024-03-31", "tier": 1, "category": "festival", "venue": "downtown_state", "eve_nights": 0},
+        {"name": "Hash Bash", "start_date": "2024-04-06", "end_date": "2024-04-06", "tier": 1, "category": "festival", "venue": "central_campus", "eve_nights": 1},
+        {"name": "U-M Spring Commencement", "start_date": "2024-05-03", "end_date": "2024-05-05", "tier": 3, "category": "graduation", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "Ann Arbor Summer Festival", "start_date": "2024-06-14", "end_date": "2024-06-30", "tier": 1, "category": "festival", "venue": "central_campus", "eve_nights": 0},
+        {"name": "Ann Arbor Art Fair", "start_date": "2024-07-18", "end_date": "2024-07-20", "tier": 2, "category": "art_fair", "venue": "downtown_state", "eve_nights": 1},
+        {"name": "U-M Fall Move-In", "start_date": "2024-08-21", "end_date": "2024-08-25", "tier": 2, "category": "move_in", "venue": "central_campus", "eve_nights": 1},
+        {"name": "U-M Football vs Fresno State", "start_date": "2024-08-31", "end_date": "2024-08-31", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Texas", "start_date": "2024-09-07", "end_date": "2024-09-07", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Arkansas State", "start_date": "2024-09-14", "end_date": "2024-09-14", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs USC", "start_date": "2024-09-21", "end_date": "2024-09-21", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Minnesota (Homecoming)", "start_date": "2024-09-28", "end_date": "2024-09-28", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Michigan State", "start_date": "2024-10-26", "end_date": "2024-10-26", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Oregon", "start_date": "2024-11-02", "end_date": "2024-11-02", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Northwestern", "start_date": "2024-11-23", "end_date": "2024-11-23", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Winter Commencement", "start_date": "2024-12-14", "end_date": "2024-12-15", "tier": 2, "category": "graduation", "venue": "crisler_center", "eve_nights": 1},
+
+        {"name": "Ann Arbor Film Festival", "start_date": "2025-03-25", "end_date": "2025-03-30", "tier": 1, "category": "festival", "venue": "downtown_state", "eve_nights": 0},
+        {"name": "Hash Bash", "start_date": "2025-04-05", "end_date": "2025-04-05", "tier": 1, "category": "festival", "venue": "central_campus", "eve_nights": 1},
+        {"name": "U-M Spring Commencement", "start_date": "2025-05-02", "end_date": "2025-05-04", "tier": 3, "category": "graduation", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "Ann Arbor Summer Festival", "start_date": "2025-06-13", "end_date": "2025-06-29", "tier": 1, "category": "festival", "venue": "central_campus", "eve_nights": 0},
+        {"name": "Ann Arbor Art Fair", "start_date": "2025-07-17", "end_date": "2025-07-19", "tier": 2, "category": "art_fair", "venue": "downtown_state", "eve_nights": 1},
+        {"name": "U-M Fall Move-In", "start_date": "2025-08-20", "end_date": "2025-08-24", "tier": 2, "category": "move_in", "venue": "central_campus", "eve_nights": 1},
+        {"name": "U-M Football vs New Mexico", "start_date": "2025-08-30", "end_date": "2025-08-30", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Central Michigan", "start_date": "2025-09-13", "end_date": "2025-09-13", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Wisconsin", "start_date": "2025-10-04", "end_date": "2025-10-04", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Washington (Homecoming)", "start_date": "2025-10-18", "end_date": "2025-10-18", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Purdue", "start_date": "2025-11-01", "end_date": "2025-11-01", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Ohio State (The Game)", "start_date": "2025-11-29", "end_date": "2025-11-29", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Winter Commencement", "start_date": "2025-12-13", "end_date": "2025-12-14", "tier": 2, "category": "graduation", "venue": "crisler_center", "eve_nights": 1},
+
+        {"name": "Ann Arbor Film Festival", "start_date": "2026-03-24", "end_date": "2026-03-29", "tier": 1, "category": "festival", "venue": "downtown_state", "eve_nights": 0},
+        {"name": "Hash Bash", "start_date": "2026-04-04", "end_date": "2026-04-04", "tier": 1, "category": "festival", "venue": "central_campus", "eve_nights": 1},
+        {"name": "U-M Spring Commencement", "start_date": "2026-05-01", "end_date": "2026-05-03", "tier": 3, "category": "graduation", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "Ann Arbor Summer Festival", "start_date": "2026-06-12", "end_date": "2026-06-28", "tier": 1, "category": "festival", "venue": "central_campus", "eve_nights": 0},
+        {"name": "Ann Arbor Art Fair", "start_date": "2026-07-16", "end_date": "2026-07-18", "tier": 2, "category": "art_fair", "venue": "downtown_state", "eve_nights": 1},
+        {"name": "U-M Fall Move-In", "start_date": "2026-08-26", "end_date": "2026-08-30", "tier": 2, "category": "move_in", "venue": "central_campus", "eve_nights": 1},
+        {"name": "U-M Football vs Western Michigan", "start_date": "2026-09-05", "end_date": "2026-09-05", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Oklahoma", "start_date": "2026-09-12", "end_date": "2026-09-12", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs UTEP", "start_date": "2026-09-19", "end_date": "2026-09-19", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Iowa", "start_date": "2026-09-26", "end_date": "2026-09-26", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Penn State (Homecoming)", "start_date": "2026-10-17", "end_date": "2026-10-17", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Indiana", "start_date": "2026-10-24", "end_date": "2026-10-24", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Michigan State", "start_date": "2026-11-07", "end_date": "2026-11-07", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Winter Commencement", "start_date": "2026-12-19", "end_date": "2026-12-20", "tier": 2, "category": "graduation", "venue": "crisler_center", "eve_nights": 1},
+
+        {"name": "U-M Spring Commencement", "start_date": "2027-04-30", "end_date": "2027-05-02", "tier": 3, "category": "graduation", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "Ann Arbor Art Fair", "start_date": "2027-07-15", "end_date": "2027-07-17", "tier": 2, "category": "art_fair", "venue": "downtown_state", "eve_nights": 1},
+        {"name": "U-M Fall Move-In", "start_date": "2027-08-25", "end_date": "2027-08-29", "tier": 2, "category": "move_in", "venue": "central_campus", "eve_nights": 1},
+        {"name": "U-M Football vs Ohio State (The Game)", "start_date": "2027-11-27", "end_date": "2027-11-27", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1}
+      ]
+    },
+    "ypsilanti": {
+      "venues": {
+        "michigan_stadium": {"name": "Michigan Stadium (Spillover)", "lat": 42.2658, "lon": -83.7486},
+        "emu_campus": {"name": "EMU Campus / Rynearson Stadium", "lat": 42.2506, "lon": -83.6241},
+        "depot_town": {"name": "Depot Town", "lat": 42.2458, "lon": -83.6064}
+      },
+      "events": [
+        {"name": "U-M Spring Commencement (Spillover)", "start_date": "2024-05-03", "end_date": "2024-05-05", "tier": 2, "category": "graduation", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "Ann Arbor Art Fair (Spillover)", "start_date": "2024-07-18", "end_date": "2024-07-20", "tier": 1, "category": "art_fair", "venue": "depot_town", "eve_nights": 1},
+        {"name": "EMU Fall Move-In", "start_date": "2024-08-22", "end_date": "2024-08-25", "tier": 1, "category": "move_in", "venue": "emu_campus", "eve_nights": 0},
+        {"name": "U-M Football vs Texas (Spillover)", "start_date": "2024-09-07", "end_date": "2024-09-07", "tier": 2, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Michigan State (Spillover)", "start_date": "2024-10-26", "end_date": "2024-10-26", "tier": 2, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Oregon (Spillover)", "start_date": "2024-11-02", "end_date": "2024-11-02", "tier": 2, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Spring Commencement (Spillover)", "start_date": "2025-05-02", "end_date": "2025-05-04", "tier": 2, "category": "graduation", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "Ann Arbor Art Fair (Spillover)", "start_date": "2025-07-17", "end_date": "2025-07-19", "tier": 1, "category": "art_fair", "venue": "depot_town", "eve_nights": 1},
+        {"name": "U-M Football vs Ohio State (Spillover)", "start_date": "2025-11-29", "end_date": "2025-11-29", "tier": 2, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Spring Commencement (Spillover)", "start_date": "2026-05-01", "end_date": "2026-05-03", "tier": 2, "category": "graduation", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "Ann Arbor Art Fair (Spillover)", "start_date": "2026-07-16", "end_date": "2026-07-18", "tier": 1, "category": "art_fair", "venue": "depot_town", "eve_nights": 1},
+        {"name": "U-M Football vs Oklahoma (Spillover)", "start_date": "2026-09-12", "end_date": "2026-09-12", "tier": 2, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Penn State (Spillover)", "start_date": "2026-10-17", "end_date": "2026-10-17", "tier": 2, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Michigan State (Spillover)", "start_date": "2026-11-07", "end_date": "2026-11-07", "tier": 2, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1}
+      ]
+    },
+    "east_lansing": {
+      "venues": {
+        "spartan_stadium": {"name": "Spartan Stadium", "lat": 42.7281, "lon": -84.4848},
+        "msu_campus": {"name": "MSU Campus", "lat": 42.7251, "lon": -84.4814}
+      },
+      "events": [
+        {"name": "MSU Spring Commencement", "start_date": "2024-04-26", "end_date": "2024-04-28", "tier": 3, "category": "graduation", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "East Lansing Art Festival", "start_date": "2024-05-18", "end_date": "2024-05-19", "tier": 2, "category": "art_fair", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "MSU Fall Move-In", "start_date": "2024-08-21", "end_date": "2024-08-25", "tier": 2, "category": "move_in", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "MSU Football Home Opener", "start_date": "2024-08-30", "end_date": "2024-08-30", "tier": 2, "category": "football_home", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Football vs Ohio State", "start_date": "2024-09-28", "end_date": "2024-09-28", "tier": 3, "category": "football_rivalry", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Football vs Iowa (Homecoming)", "start_date": "2024-10-19", "end_date": "2024-10-19", "tier": 2, "category": "football_home", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Football vs Indiana", "start_date": "2024-11-02", "end_date": "2024-11-02", "tier": 2, "category": "football_home", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Spring Commencement", "start_date": "2025-05-02", "end_date": "2025-05-04", "tier": 3, "category": "graduation", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "East Lansing Art Festival", "start_date": "2025-05-17", "end_date": "2025-05-18", "tier": 2, "category": "art_fair", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "MSU Fall Move-In", "start_date": "2025-08-20", "end_date": "2025-08-24", "tier": 2, "category": "move_in", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "MSU Football vs Michigan", "start_date": "2025-10-25", "end_date": "2025-10-25", "tier": 3, "category": "football_rivalry", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Football vs Penn State", "start_date": "2025-11-15", "end_date": "2025-11-15", "tier": 2, "category": "football_home", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Spring Commencement", "start_date": "2026-05-01", "end_date": "2026-05-03", "tier": 3, "category": "graduation", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "East Lansing Art Festival", "start_date": "2026-05-16", "end_date": "2026-05-17", "tier": 2, "category": "art_fair", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "MSU Fall Move-In", "start_date": "2026-08-26", "end_date": "2026-08-30", "tier": 2, "category": "move_in", "venue": "msu_campus", "eve_nights": 1},
+        {"name": "MSU Football vs Notre Dame", "start_date": "2026-09-19", "end_date": "2026-09-19", "tier": 3, "category": "football_rivalry", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Football vs Wisconsin (Homecoming)", "start_date": "2026-10-10", "end_date": "2026-10-10", "tier": 2, "category": "football_home", "venue": "spartan_stadium", "eve_nights": 1}
+      ]
+    },
+    "lansing": {
+      "venues": {
+        "spartan_stadium": {"name": "Spartan Stadium", "lat": 42.7281, "lon": -84.4848},
+        "downtown_lansing": {"name": "Downtown Lansing / Capitol", "lat": 42.7336, "lon": -84.5554}
+      },
+      "events": [
+        {"name": "MSU Spring Commencement", "start_date": "2024-04-26", "end_date": "2024-04-28", "tier": 2, "category": "graduation", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Football vs Ohio State", "start_date": "2024-09-28", "end_date": "2024-09-28", "tier": 2, "category": "football_rivalry", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Spring Commencement", "start_date": "2025-05-02", "end_date": "2025-05-04", "tier": 2, "category": "graduation", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Football vs Michigan", "start_date": "2025-10-25", "end_date": "2025-10-25", "tier": 2, "category": "football_rivalry", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Spring Commencement", "start_date": "2026-05-01", "end_date": "2026-05-03", "tier": 2, "category": "graduation", "venue": "spartan_stadium", "eve_nights": 1},
+        {"name": "MSU Football vs Notre Dame", "start_date": "2026-09-19", "end_date": "2026-09-19", "tier": 2, "category": "football_rivalry", "venue": "spartan_stadium", "eve_nights": 1}
+      ]
+    },
+    "detroit": {
+      "venues": {
+        "ford_field": {"name": "Ford Field / Comerica Park", "lat": 42.3400, "lon": -83.0456},
+        "hart_plaza": {"name": "Hart Plaza / Downtown Riverfront", "lat": 42.3274, "lon": -83.0445},
+        "huntington_place": {"name": "Huntington Place", "lat": 42.3263, "lon": -83.0497}
+      },
+      "events": [
+        {"name": "NFL Draft Detroit", "start_date": "2024-04-25", "end_date": "2024-04-27", "tier": 3, "category": "sports_other", "venue": "hart_plaza", "eve_nights": 1},
+        {"name": "Movement Electronic Music Festival", "start_date": "2024-05-25", "end_date": "2024-05-27", "tier": 2, "category": "festival", "venue": "hart_plaza", "eve_nights": 1},
+        {"name": "Detroit Grand Prix", "start_date": "2024-05-31", "end_date": "2024-06-02", "tier": 2, "category": "sports_other", "venue": "hart_plaza", "eve_nights": 1},
+        {"name": "Detroit Auto Show", "start_date": "2025-01-10", "end_date": "2025-01-20", "tier": 2, "category": "festival", "venue": "huntington_place", "eve_nights": 1},
+        {"name": "Movement Electronic Music Festival", "start_date": "2025-05-24", "end_date": "2025-05-26", "tier": 2, "category": "festival", "venue": "hart_plaza", "eve_nights": 1},
+        {"name": "Detroit Grand Prix", "start_date": "2025-05-30", "end_date": "2025-06-01", "tier": 2, "category": "sports_other", "venue": "hart_plaza", "eve_nights": 1},
+        {"name": "Detroit Auto Show", "start_date": "2026-01-14", "end_date": "2026-01-25", "tier": 2, "category": "festival", "venue": "huntington_place", "eve_nights": 1},
+        {"name": "Movement Electronic Music Festival", "start_date": "2026-05-23", "end_date": "2026-05-25", "tier": 2, "category": "festival", "venue": "hart_plaza", "eve_nights": 1},
+        {"name": "Detroit Grand Prix", "start_date": "2026-05-29", "end_date": "2026-05-31", "tier": 2, "category": "sports_other", "venue": "hart_plaza", "eve_nights": 1}
+      ]
+    },
+    "traverse_city": {
+      "venues": {
+        "open_space": {"name": "Open Space Park / West Bay", "lat": 44.7654, "lon": -85.6206}
+      },
+      "events": [
+        {"name": "National Cherry Festival", "start_date": "2024-06-29", "end_date": "2024-07-06", "tier": 3, "category": "festival", "venue": "open_space", "eve_nights": 1},
+        {"name": "National Cherry Festival", "start_date": "2025-06-28", "end_date": "2025-07-05", "tier": 3, "category": "festival", "venue": "open_space", "eve_nights": 1},
+        {"name": "National Cherry Festival", "start_date": "2026-07-04", "end_date": "2026-07-11", "tier": 3, "category": "festival", "venue": "open_space", "eve_nights": 1}
+      ]
+    }
+  }
+}

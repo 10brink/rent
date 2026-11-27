@@ -1,10 +1,12 @@
 {
-  "_comment": "n_clusters is a hint - actual count is auto-detected via silhouette score",
+  "_comment": "n_clusters is a hint; campus_lat/campus_lon mark the primary local university/anchor for Distance_To_Campus",
   "ypsilanti": {
     "display_name": "Ypsilanti",
     "state": "MI",
     "center_lat": 42.2411,
     "center_lon": -83.6129,
+    "campus_lat": 42.2506,
+    "campus_lon": -83.6241,
     "radius_miles": 6,
     "n_clusters": 8
   },
@@ -13,6 +15,8 @@
     "state": "MI",
     "center_lat": 42.2808,
     "center_lon": -83.7430,
+    "campus_lat": 42.2780,
+    "campus_lon": -83.7382,
     "radius_miles": 8,
     "n_clusters": 10
   },
@@ -21,6 +25,8 @@
     "state": "MI",
     "center_lat": 42.3314,
     "center_lon": -83.0458,
+    "campus_lat": 42.3591,
+    "campus_lon": -83.0665,
     "radius_miles": 15,
     "n_clusters": 15
   },
@@ -29,6 +35,8 @@
     "state": "MI",
     "center_lat": 42.7325,
     "center_lon": -84.5555,
+    "campus_lat": 42.7251,
+    "campus_lon": -84.4814,
     "radius_miles": 8,
     "n_clusters": 8
   },
@@ -37,6 +45,8 @@
     "state": "MI",
     "center_lat": 42.7369,
     "center_lon": -84.4839,
+    "campus_lat": 42.7251,
+    "campus_lon": -84.4814,
     "radius_miles": 5,
     "n_clusters": 6
   },
@@ -45,6 +55,8 @@
     "state": "MI",
     "center_lat": 42.9634,
     "center_lon": -85.6681,
+    "campus_lat": 42.9638,
+    "campus_lon": -85.6798,
     "radius_miles": 12,
     "n_clusters": 12
   },
@@ -53,6 +65,8 @@
     "state": "MI",
     "center_lat": 42.2917,
     "center_lon": -85.5872,
+    "campus_lat": 42.2830,
+    "campus_lon": -85.6143,
     "radius_miles": 8,
     "n_clusters": 8
   },
@@ -61,6 +75,8 @@
     "state": "MI",
     "center_lat": 44.7631,
     "center_lon": -85.6206,
+    "campus_lat": 44.7676,
+    "campus_lon": -85.5861,
     "radius_miles": 8,
     "n_clusters": 6
   },
@@ -69,6 +85,8 @@
     "state": "MI",
     "center_lat": 43.0125,
     "center_lon": -83.6875,
+    "campus_lat": 43.0176,
+    "campus_lon": -83.6872,
     "radius_miles": 8,
     "n_clusters": 8
   },
@@ -77,6 +95,8 @@
     "state": "MI",
     "center_lat": 42.4773,
     "center_lon": -83.0277,
+    "campus_lat": 42.5015,
+    "campus_lon": -83.0061,
     "radius_miles": 6,
     "n_clusters": 8
   }

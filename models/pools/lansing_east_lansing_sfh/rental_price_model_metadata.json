@@ -1,0 +1,35 @@
+{
+  "feature_names": [
+    "Beds",
+    "Baths",
+    "SqFt",
+    "Property Type",
+    "Cluster_ID",
+    "City_Slug",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed"
+  ],
+  "categorical_features": [
+    "Property Type",
+    "Cluster_ID",
+    "City_Slug"
+  ],
+  "cluster_id_prefixed": true,
+  "model_type": "CatBoostRegressor",
+  "model_file": "models/pools/lansing_east_lansing_sfh/rental_price_model.cbm",
+  "target_transform": "log1p",
+  "cv_rmse": 240.54004001228878,
+  "cv_rmse_log": 0.18185034945047387,
+  "training_date": "2026-11-26T19:09:13.392819",
+  "n_samples": 33,
+  "n_outliers_removed": 2,
+  "pooled_cities": [
+    "lansing",
+    "east_lansing"
+  ],
+  "property_type_filter": "Single Family"
+}

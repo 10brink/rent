@@ -19,9 +19,16 @@ ENV/
 # CatBoost training artifacts
 catboost_info/
 
+# Temp files & test caches
+*.json.tmp
+.pytest_cache/
+legacy/zillow_debug.html
+zillow_debug.html
+
 # Raw data pulls (keep processed data + trained models)
 data/**/raw/
 data/**/rentals_raw_*.csv
+data/**/str/str_calendar_processed.csv
 rentals_raw_*.csv
 rentals_rentcast.csv
 rentals_ypsilanti.csv

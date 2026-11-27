@@ -1,0 +1,184 @@
+{
+  "feature_names": [
+    "Beds",
+    "Baths",
+    "SqFt",
+    "Property Type",
+    "Cluster_ID",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed"
+  ],
+  "categorical_features": [
+    "Property Type",
+    "Cluster_ID"
+  ],
+  "model_type": "CatBoostRegressor",
+  "model_file": "/Users/nicktenbrink/Documents/programming/rent/models/detroit/rental_price_model.cbm",
+  "hyperparameters": {
+    "iterations": 500,
+    "learning_rate": 0.05,
+    "depth": 6,
+    "l2_leaf_reg": 4.0
+  },
+  "cluster_centroids": {
+    "0": {
+      "latitude": 42.31700200000001,
+      "longitude": -83.11299394736841,
+      "count": 38,
+      "name": "Michigan-Martin"
+    },
+    "1": {
+      "latitude": 42.355807210526315,
+      "longitude": -83.00540539999999,
+      "count": 95,
+      "name": "North Village"
+    },
+    "2": {
+      "latitude": 42.418590651685385,
+      "longitude": -83.15729503370787,
+      "count": 89,
+      "name": "Far West Detroit 2"
+    },
+    "3": {
+      "latitude": 42.41915631578947,
+      "longitude": -83.26124138596491,
+      "count": 57,
+      "name": "Far West Detroit"
+    },
+    "4": {
+      "latitude": 42.34559844722224,
+      "longitude": -83.0598209617358,
+      "count": 209,
+      "name": "Chinatown"
+    },
+    "5": {
+      "latitude": 42.35758662121212,
+      "longitude": -83.2273443939394,
+      "count": 66,
+      "name": "Garden View"
+    },
+    "6": {
+      "latitude": 42.3991401754386,
+      "longitude": -82.9400641754386,
+      "count": 57,
+      "name": "Morningside"
+    },
+    "7": {
+      "latitude": 42.38770044186046,
+      "longitude": -83.27348503953489,
+      "count": 430,
+      "name": "Detroit"
+    },
+    "8": {
+      "latitude": 42.37341548911112,
+      "longitude": -83.08550232936508,
+      "count": 126,
+      "name": "West Virginia Park"
+    },
+    "9": {
+      "latitude": 42.42904994444444,
+      "longitude": -82.95720446296293,
+      "count": 54,
+      "name": "Denby"
+    },
+    "10": {
+      "latitude": 42.412939505882356,
+      "longitude": -83.20441234117648,
+      "count": 85,
+      "name": "Hubbell-Puritan"
+    },
+    "11": {
+      "latitude": 42.437579925806446,
+      "longitude": -83.07295080322581,
+      "count": 31,
+      "name": "Pershing"
+    },
+    "12": {
+      "latitude": 42.392702475,
+      "longitude": -83.12589514999999,
+      "count": 120,
+      "name": "Russell Woods"
+    },
+    "13": {
+      "latitude": 42.42140954761905,
+      "longitude": -83.00373497619047,
+      "count": 42,
+      "name": "LaSalle College Park"
+    },
+    "14": {
+      "latitude": 42.36258550980392,
+      "longitude": -83.18123811764708,
+      "count": 51,
+      "name": "Far West Detroit 3"
+    }
+  },
+  "cv_strategy": "GroupKFold(5, by=building, iqr=by_property_type)",
+  "cv_rmse": 166.7551088921449,
+  "cv_rmse_log": 0.1392197974147953,
+  "cv_mae": 114.35351337196022,
+  "cv_rmse_all": 470.20756720263563,
+  "cv_rmse_log_all": 0.22481795605936591,
+  "cv_metrics_by_type": {
+    "Apartment": {
+      "n": 726,
+      "cv_rmse": 172.80895064314916,
+      "cv_mae": 116.74266892189071,
+      "cv_rmse_log": 0.15813359047932585
+    },
+    "Condo": {
+      "n": 98,
+      "cv_rmse": 274.807095169151,
+      "cv_mae": 194.30292673388115,
+      "cv_rmse_log": 0.16045238810185697
+    },
+    "Multi-Family": {
+      "n": 16,
+      "cv_rmse": 173.79244820240976,
+      "cv_mae": 129.5942307947597,
+      "cv_rmse_log": 0.14609113997464004
+    },
+    "Single Family": {
+      "n": 398,
+      "cv_rmse": 143.08952408819553,
+      "cv_mae": 112.96708978500982,
+      "cv_rmse_log": 0.11284174018975449
+    },
+    "Townhouse": {
+      "n": 150,
+      "cv_rmse": 76.72389295690763,
+      "cv_mae": 52.609351172784585,
+      "cv_rmse_log": 0.07373721423187732
+    }
+  },
+  "target_transform": "log1p",
+  "time_rmse": 203.18552652754616,
+  "time_rmse_log": 0.1644575496286753,
+  "time_rmse_all": 463.3969853797334,
+  "time_split_date": "2026-01-21T00:00:00+00:00",
+  "comps_metrics": {
+    "mae": 200.3694193548387,
+    "rmse": 426.58233609816494,
+    "mape": 14.147971211302405,
+    "n_predictions": 1550,
+    "k": 5
+  },
+  "training_date": "20261126",
+  "n_samples": 1391,
+  "n_outliers_removed": 159,
+  "city": "detroit",
+  "city_display_name": "Detroit",
+  "city_state": "MI",
+  "city_center": {
+    "lat": 42.3314,
+    "lon": -83.0458
+  },
+  "city_campus": {
+    "lat": 42.3591,
+    "lon": -83.0665
+  },
+  "city_radius_miles": 15
+}

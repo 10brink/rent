@@ -1,0 +1,915 @@
+"""
+str_pipeline.py - Short-Term Rental (STR) Dynamic Pricing & Occupancy Training Pipeline
+
+End-to-end training & validation workflow for Michigan STR nightly pricing and occupancy:
+  1. Backup existing STR models to models/<city>/str/backups/
+  2. Ingest real STR calendar CSV (--from-csv) OR build a calibrated Michigan STR panel
+     anchored to the city's real RentCast listings, LTR baseline model, Michigan event
+     calendar (config/events_mi.json), and weather (Open-Meteo or Michigan climatology)
+  3. Engineer shared STR features identically to str_inference.py
+  4. Train:
+       - Model 1: CatBoostRegressor (MultiQuantile:alpha=0.1,0.5,0.9) on log1p(nightly_price)
+       - Model 2: CatBoostClassifier (Logloss + strict monotone_constraints on Price_To_Market_Ratio)
+                  using out-of-fold Market_ADR_P50 to prevent target leakage
+  5. Evaluate on a leakage-safe temporal holdout (future calendar dates) AND unseen-listing split:
+       - Pinball loss, empirical quantile coverage (p10/p50/p90 & 80% interval)
+       - ADR RMSE / MAE / MAPE
+       - Occupancy ROC-AUC, Brier score, LogLoss, monotonicity verification
+       - Simulated RevPAN lift vs. passive median pricing
+  6. Save models and rich metadata under models/<city>/str/
+
+Usage:
+  python3 str_pipeline.py --city ann_arbor
+  python3 str_pipeline.py --all-trained
+  python3 str_pipeline.py --city ann_arbor --from-csv path/to/airdna_or_airbnb_calendar.csv
+  python3 str_pipeline.py --city ann_arbor --fetch-weather
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import warnings
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+import pandas as pd
+from catboost import CatBoostClassifier, CatBoostRegressor
+from sklearn.metrics import (
+    brier_score_loss,
+    log_loss,
+    mean_absolute_error,
+    mean_squared_error,
+    roc_auc_score,
+)
+from sklearn.model_selection import GroupKFold
+
+from city_config import CityConfig
+from inference import (
+    find_nearest_cluster,
+    load_saved_model,
+    normalize_property_type,
+    predict_price,
+)
+from str_inference import (
+    MI_MONTHLY_NORMALS,
+    STR_ADR_CAT_COLS,
+    STR_ADR_FEATURE_COLS,
+    STR_OCC_CAT_COLS,
+    STR_OCC_FEATURE_COLS,
+    STR_OCC_MONOTONE_CONSTRAINTS,
+    STR_QUANTILES,
+    build_daily_event_lookup,
+    build_str_feature_frame,
+    fetch_weather_for_dates,
+    optimize_nightly_prices_batch,
+    predict_adr_quantiles,
+)
+
+warnings.filterwarnings("ignore", category=FutureWarning)
+
+
+def get_timestamp() -> str:
+    return datetime.now().strftime("%Y%m%d")
+
+
+def pinball_loss(y_true: np.ndarray, y_pred: np.ndarray, alpha: float) -> float:
+    """Compute quantile (pinball) loss in USD."""
+    err = np.asarray(y_true, dtype=float) - np.asarray(y_pred, dtype=float)
+    return float(np.mean(np.maximum(alpha * err, (alpha - 1.0) * err)))
+
+
+def backup_str_models(city_config: CityConfig, skip_backup: bool = False) -> dict:
+    """Backup existing STR ADR & occupancy models + metadata before overwriting."""
+    if skip_backup or not city_config.has_trained_str_model():
+        return {}
+
+    ts = get_timestamp()
+    city_config.str_backup_dir.mkdir(parents=True, exist_ok=True)
+    targets = [
+        (city_config.str_adr_model_path, city_config.str_backup_dir / f"str_adr_quantile_model_{ts}.cbm"),
+        (city_config.str_occ_model_path, city_config.str_backup_dir / f"str_occupancy_model_{ts}.cbm"),
+        (city_config.str_metadata_path, city_config.str_backup_dir / f"str_model_metadata_{ts}.json"),
+    ]
+    backed_up = {}
+    for src, dst in targets:
+        if src.exists() and not dst.exists():
+            shutil.copy2(src, dst)
+            backed_up[src.name] = str(dst)
+    if backed_up:
+        print(f"Backed up previous STR models to {city_config.str_backup_dir}")
+    return backed_up
+
+
+def _compute_ltr_baselines_for_listings(
+    listings_df: pd.DataFrame,
+    city_config: CityConfig,
+) -> np.ndarray:
+    """Predict monthly LTR rent for each listing using the city's trained LTR CatBoost model."""
+    if not city_config.has_trained_model():
+        return (
+            1200.0
+            + listings_df["Beds"].fillna(1.0).to_numpy(dtype=float) * 500.0
+            + listings_df["SqFt"].fillna(800.0).to_numpy(dtype=float) * 0.45
+        )
+
+    ltr_model, ltr_meta = load_saved_model(city=city_config.slug)
+    centroids = {int(k): v for k, v in ltr_meta.get("cluster_centroids", {}).items()}
+    preds = np.empty(len(listings_df), dtype=float)
+
+    for i, row in enumerate(listings_df.itertuples(index=False)):
+        lat = float(getattr(row, "Latitude"))
+        lon = float(getattr(row, "Longitude"))
+        cid = getattr(row, "Cluster_ID", None)
+        if cid is None or pd.isna(cid):
+            cid = find_nearest_cluster(lat, lon, centroids) if centroids else 0
+        else:
+            cid = int(float(cid))
+        try:
+            preds[i] = predict_price(
+                model=ltr_model,
+                beds=int(round(float(getattr(row, "Beds")))),
+                baths=float(getattr(row, "Baths")),
+                sqft=int(round(float(getattr(row, "SqFt")))),
+                property_type=str(getattr(row, "Property_Type_Norm")),
+                cluster_id=cid,
+                lat=lat,
+                lon=lon,
+                metadata=ltr_meta,
+            )
+        except Exception:
+            price_fallback = getattr(row, "Price", np.nan)
+            preds[i] = float(price_fallback) if not pd.isna(price_fallback) else 2000.0
+
+    return np.maximum(preds, 600.0)
+
+
+def _generate_michigan_weather_series(
+    dates: List[date],
+    lat: float,
+    rng: np.random.Generator,
+) -> Dict[date, Dict[str, object]]:
+    """
+    Generate realistic autocorrelated Michigan daily weather around climate normals
+    when running offline without Open-Meteo archive access.
+    """
+    weather_map: Dict[date, Dict[str, object]] = {}
+    lat_adj = -1.8 * max(0.0, float(lat) - 42.28)
+    # AR(1) temperature anomaly for realistic multi-day cold snaps / warm spells
+    anomaly = 0.0
+    for d in sorted(set(dates)):
+        norm_high, norm_precip, storm_prob = MI_MONTHLY_NORMALS[d.month]
+        anomaly = 0.65 * anomaly + float(rng.normal(0.0, 6.0))
+        anomaly = float(np.clip(anomaly, -22.0, 22.0))
+        tmax = norm_high + lat_adj + anomaly
+
+        rain_occurs = rng.random() < 0.34
+        precip = float(rng.exponential(norm_precip * 2.5)) if rain_occurs else 0.0
+        precip = float(np.clip(precip, 0.0, 2.2))
+
+        is_severe = int(
+            (d.month in (11, 12, 1, 2, 3) and tmax <= 32.0 and precip >= 0.12)
+            or precip >= 0.65
+            or tmax <= 16.0
+            or (rng.random() < storm_prob * 0.25 and precip > 0.05)
+        )
+        weather_map[d] = {
+            "temp_max_f": round(tmax, 1),
+            "temp_anomaly_f": round(anomaly, 1),
+            "precip_in": round(precip, 3),
+            "is_snow_or_storm": is_severe,
+            "source": "calibrated_mi_weather",
+        }
+    return weather_map
+
+
+def load_external_str_csv(
+    csv_path: Path,
+    city_config: CityConfig,
+    allow_weather_network: bool = False,
+) -> Tuple[pd.DataFrame, dict]:
+    """
+    Pluggable ingestion for real STR CSV exports (AirDNA, Inside Airbnb, PriceLabs, PMS).
+
+    Normalizes flexible column names into the canonical STR panel schema and saves
+    an immutable raw snapshot under data/<city>/str/raw/.
+    """
+    raw = pd.read_csv(csv_path)
+    col_lower = {c.lower().strip(): c for c in raw.columns}
+
+    def _pick(aliases: List[str], required: bool = True) -> Optional[str]:
+        for alias in aliases:
+            if alias.lower() in col_lower:
+                return col_lower[alias.lower()]
+        if required:
+            raise ValueError(
+                f"External STR CSV missing required column (tried aliases {aliases}). "
+                f"Available columns: {list(raw.columns)}"
+            )
+        return None
+
+    date_col = _pick(["stay_date", "date", "calendar_date", "night_date"])
+    price_col = _pick(["nightly_price", "price", "adr", "adjusted_price", "rate"])
+    booked_col = _pick(["booked", "is_booked", "occupied", "available"], required=True)
+    lat_col = _pick(["latitude", "lat"])
+    lon_col = _pick(["longitude", "lon", "lng"])
+    beds_col = _pick(["beds", "bedrooms"])
+    baths_col = _pick(["baths", "bathrooms"])
+    sqft_col = _pick(["sqft", "square_feet", "squarefootage"], required=False)
+    ptype_col = _pick(["property_type", "property type", "room_type"], required=False)
+    lid_col = _pick(["listing_id", "property_id", "id"], required=False)
+    lead_col = _pick(["lead_time_days", "lead_time", "booking_window"], required=False)
+
+    df = pd.DataFrame()
+    df["listing_id"] = (
+        raw[lid_col].astype(str)
+        if lid_col
+        else (raw[lat_col].round(4).astype(str) + "_" + raw[lon_col].round(4).astype(str))
+    )
+    df["stay_date"] = pd.to_datetime(raw[date_col], errors="coerce").dt.strftime("%Y-%m-%d")
+
+    price_series = raw[price_col]
+    if price_series.dtype == object:
+        price_series = price_series.astype(str).str.replace(r"[$,]", "", regex=True)
+    df["nightly_price"] = pd.to_numeric(price_series, errors="coerce")
+
+    booked_raw = raw[booked_col]
+    if booked_col.lower().strip() == "available":
+        # Inside Airbnb uses available='f'/'false'/0 to mean booked/unavailable
+        avail_bool = booked_raw.astype(str).str.strip().str.lower().isin(["t", "true", "1", "yes"])
+        df["booked"] = (~avail_bool).astype(int)
+    else:
+        df["booked"] = (
+            booked_raw.astype(str).str.strip().str.lower().isin(["1", "t", "true", "yes", "booked"])
+        ).astype(int)
+
+    df["Latitude"] = pd.to_numeric(raw[lat_col], errors="coerce")
+    df["Longitude"] = pd.to_numeric(raw[lon_col], errors="coerce")
+    df["Beds"] = pd.to_numeric(raw[beds_col], errors="coerce").fillna(1.0)
+    df["Baths"] = pd.to_numeric(raw[baths_col], errors="coerce").fillna(1.0)
+    df["SqFt"] = (
+        pd.to_numeric(raw[sqft_col], errors="coerce")
+        if sqft_col
+        else (450.0 + df["Beds"] * 350.0)
+    )
+    df["SqFt"] = df["SqFt"].fillna(450.0 + df["Beds"] * 350.0)
+    df["Property Type"] = (
+        raw[ptype_col].map(lambda v: normalize_property_type(v) or "Apartment")
+        if ptype_col
+        else "Apartment"
+    )
+    df["lead_time_days"] = (
+        pd.to_numeric(raw[lead_col], errors="coerce").fillna(14.0) if lead_col else 14.0
+    )
+
+    df = df.dropna(subset=["stay_date", "nightly_price", "Latitude", "Longitude"]).copy()
+    df = df[(df["nightly_price"] >= 25.0) & (df["nightly_price"] <= 5000.0)].reset_index(drop=True)
+
+    # Assign cluster IDs from existing city centroids & compute LTR baselines
+    if city_config.has_trained_model():
+        _, ltr_meta = load_saved_model(city=city_config.slug)
+        centroids = {int(k): v for k, v in ltr_meta.get("cluster_centroids", {}).items()}
+    else:
+        centroids = {}
+
+    df["Cluster_ID"] = [
+        find_nearest_cluster(float(lat), float(lon), centroids) if centroids else 0
+        for lat, lon in zip(df["Latitude"], df["Longitude"])
+    ]
+    df["Property_Type_Norm"] = df["Property Type"]
+    unique_listings = df.drop_duplicates(subset=["listing_id"]).copy()
+    unique_listings["LTR_Monthly_Baseline"] = _compute_ltr_baselines_for_listings(
+        unique_listings, city_config
+    )
+    df = df.merge(
+        unique_listings[["listing_id", "LTR_Monthly_Baseline"]],
+        on="listing_id",
+        how="left",
+    ).drop(columns=["Property_Type_Norm"])
+
+    # Save immutable raw snapshot
+    city_config.ensure_str_directories()
+    snap_path = city_config.str_raw_data_dir / f"str_raw_external_{get_timestamp()}.csv"
+    df.to_csv(snap_path, index=False)
+    print(f"Saved external STR snapshot ({len(df):,} rows) to {snap_path}")
+
+    meta = {
+        "data_source": "external_csv",
+        "source_file": str(csv_path),
+        "raw_snapshot": str(snap_path),
+        "n_listings": int(df["listing_id"].nunique()),
+        "n_rows": int(len(df)),
+    }
+    return df, meta
+
+
+def generate_calibrated_str_dataset(
+    city_config: CityConfig,
+    n_listings: int = 90,
+    start_date: date = date(2024, 3, 1),
+    end_date: date = date(2026, 11, 30),
+    sample_rate_per_listing: float = 0.32,
+    fetch_weather: bool = False,
+    seed: int = 42,
+) -> Tuple[pd.DataFrame, dict]:
+    """
+    Build a realistic, reproducible Michigan STR listing-night panel anchored to
+    real RentCast properties in data/<city>/rentals_with_stats.csv, real LTR baseline
+    predictions, Michigan event calendars (config/events_mi.json), and weather.
+
+    Designed with realistic host pricing noise, spatial event surge decay (e.g. distance
+    to Michigan Stadium / U-M Campus), lead-time booking dynamics, and price-elastic
+    occupancy so the exact same pipeline swaps in real AirDNA/Airbnb CSVs seamlessly.
+    """
+    if not city_config.data_path.exists():
+        raise FileNotFoundError(
+            f"Processed LTR dataset not found at {city_config.data_path}. "
+            f"Run pipeline.py --city {city_config.slug} first."
+        )
+
+    rng = np.random.default_rng(seed)
+    ltr_df = pd.read_csv(city_config.data_path)
+    ltr_df = ltr_df.dropna(subset=["Latitude", "Longitude", "Beds", "Baths", "SqFt"]).copy()
+    ltr_df["Property_Type_Norm"] = ltr_df["Property Type"].map(
+        lambda v: normalize_property_type(v) or "Apartment"
+    )
+
+    # Deduplicate by physical location so each synthetic STR listing is a distinct property
+    ltr_df["_loc_key"] = (
+        ltr_df["Latitude"].round(4).astype(str)
+        + "_"
+        + ltr_df["Longitude"].round(4).astype(str)
+        + "_"
+        + ltr_df["Beds"].round(0).astype(str)
+    )
+    ltr_df = ltr_df.drop_duplicates(subset=["_loc_key"]).reset_index(drop=True)
+
+    actual_n = min(int(n_listings), len(ltr_df))
+    sampled_idx = rng.choice(len(ltr_df), size=actual_n, replace=False)
+    listings = ltr_df.iloc[sampled_idx].reset_index(drop=True).copy()
+    listings["listing_id"] = [f"{city_config.slug}_str_{i:04d}" for i in range(len(listings))]
+    listings["LTR_Monthly_Baseline"] = _compute_ltr_baselines_for_listings(listings, city_config)
+
+    # Property-level latent STR quality multiplier (furnishing, reviews, superhost, parking)
+    ptype_premium = listings["Property_Type_Norm"].map(
+        {
+            "Single Family": 1.12,
+            "Townhouse": 1.07,
+            "Condo": 1.04,
+            "Multi-Family": 1.00,
+            "Apartment": 0.96,
+        }
+    ).fillna(1.0).to_numpy(dtype=float)
+    listing_quality = np.exp(rng.normal(0.0, 0.10, size=len(listings))) * ptype_premium
+
+    # Calendar dates across 2024–2026
+    n_total_days = (end_date - start_date).days + 1
+    all_dates = [start_date + timedelta(days=i) for i in range(n_total_days)]
+    event_lookup = build_daily_event_lookup(city_config.slug, all_dates)
+
+    if fetch_weather:
+        weather_by_date = fetch_weather_for_dates(
+            city_config.center_lat,
+            city_config.center_lon,
+            all_dates,
+            allow_network=True,
+        )
+    else:
+        weather_by_date = _generate_michigan_weather_series(
+            all_dates, lat=city_config.center_lat, rng=rng
+        )
+
+    # Pre-index dates into arrays for fast vectorized sampling
+    date_arr = np.array([d.isoformat() for d in all_dates])
+    dow_arr = np.array([d.weekday() for d in all_dates], dtype=int)
+    doy_arr = np.array([d.timetuple().tm_yday for d in all_dates], dtype=float)
+    month_arr = np.array([d.month for d in all_dates], dtype=int)
+
+    tier_arr = np.array([event_lookup[d]["event_tier"] for d in all_dates], dtype=float)
+    cat_arr = np.array([event_lookup[d]["event_category"] for d in all_dates])
+    eve_arr = np.array([event_lookup[d]["is_event_eve"] for d in all_dates], dtype=int)
+    vlat_arr = np.array([event_lookup[d]["venue_lat"] for d in all_dates], dtype=float)
+    vlon_arr = np.array([event_lookup[d]["venue_lon"] for d in all_dates], dtype=float)
+
+    tmax_arr = np.array([weather_by_date[d]["temp_max_f"] for d in all_dates], dtype=float)
+    tanom_arr = np.array([weather_by_date[d]["temp_anomaly_f"] for d in all_dates], dtype=float)
+    prec_arr = np.array([weather_by_date[d]["precip_in"] for d in all_dates], dtype=float)
+    sev_arr = np.array([weather_by_date[d]["is_snow_or_storm"] for d in all_dates], dtype=int)
+
+    # Always oversample event days slightly so models see abundant football/graduation/Art Fair examples
+    day_keep_prob = np.where(tier_arr >= 2, min(0.85, sample_rate_per_listing * 2.5), sample_rate_per_listing)
+
+    chunks = []
+    earth_radius_mi = 3959.0
+
+    for idx, row in enumerate(listings.itertuples(index=False)):
+        mask = rng.random(n_total_days) < day_keep_prob
+        if not np.any(mask):
+            continue
+
+        sel = np.where(mask)[0]
+        k = len(sel)
+
+        lat = float(row.Latitude)
+        lon = float(row.Longitude)
+        ltr_daily = float(row.LTR_Monthly_Baseline) / 30.0
+
+        # Spatial distance to each night's active event venue
+        dlat = np.radians(vlat_arr[sel] - lat)
+        dlon = np.radians(vlon_arr[sel] - lon)
+        a = np.clip(
+            np.sin(dlat / 2.0) ** 2
+            + math.cos(math.radians(lat)) * np.cos(np.radians(vlat_arr[sel])) * np.sin(dlon / 2.0) ** 2,
+            0.0,
+            1.0,
+        )
+        dist_venue = earth_radius_mi * 2.0 * np.arctan2(np.sqrt(a), np.sqrt(1.0 - a))
+
+        tiers = tier_arr[sel]
+        cats = cat_arr[sel]
+        eves = eve_arr[sel]
+        dows = dow_arr[sel]
+        doys = doy_arr[sel]
+        months = month_arr[sel]
+        tmax = tmax_arr[sel]
+        tanom = tanom_arr[sel]
+        prec = prec_arr[sel]
+        sev = sev_arr[sel]
+
+        # Booking lead time distribution: longer booking windows on major events
+        lead_time = np.where(
+            tiers >= 2,
+            rng.gamma(shape=2.6, scale=28.0, size=k),
+            rng.gamma(shape=1.6, scale=14.0, size=k),
+        )
+        lead_time = np.clip(np.round(lead_time), 0.0, 180.0)
+
+        # --- True Market Clearing ADR (log-additive factors) ---
+        # Base STR daily rate is ~1.85x daily LTR equivalent (furnished, utilities, short-stay turnover)
+        log_base = np.log(max(50.0, ltr_daily * 1.85 * listing_quality[idx]))
+
+        # Day-of-week effect: Fri/Sat premium, Tue/Wed dip
+        dow_effect = np.select(
+            [dows == 4, dows == 5, dows == 3, dows == 6, np.isin(dows, [1, 2])],
+            [0.20, 0.26, 0.04, 0.02, -0.08],
+            default=-0.05,
+        )
+
+        # Michigan annual seasonality (peak summer + strong autumn, deep winter trough)
+        season_effect = (
+            0.15 * np.sin(2.0 * math.pi * (doys - 105.0) / 365.25)
+            - 0.06 * np.cos(4.0 * math.pi * (doys - 30.0) / 365.25)
+        )
+        # Mild extra dip in Jan-Feb
+        season_effect += np.where(np.isin(months, [1, 2]), -0.08, 0.0)
+
+        # Local demand spikes with spatial decay to venue (Michigan Stadium, Campus, Downtown)
+        spatial_factor = 1.0 / (1.0 + 0.45 * dist_venue)
+        cat_boost = np.select(
+            [
+                cats == "football_rivalry",
+                cats == "graduation",
+                cats == "football_home",
+                cats == "art_fair",
+                cats == "move_in",
+                cats == "holiday",
+                cats == "sports_other",
+                cats == "festival",
+            ],
+            [1.22, 0.98, 0.80, 0.54, 0.48, 0.28, 0.65, 0.24],
+            default=0.0,
+        )
+        # Eve night (Friday before Saturday game) captures ~82% of main-day surge
+        eve_scale = np.where(eves == 1, 0.82, 1.0)
+        event_effect = cat_boost * (0.40 + 0.60 * spatial_factor) * eve_scale
+
+        # Lead-time effect:
+        # Normal nights discount last-minute; Tier 2/3 events stay elevated & spike as scarcity hits
+        lead_effect = np.where(
+            tiers >= 2,
+            0.06 * np.exp(-lead_time / 25.0) + 0.03 * np.log1p(np.minimum(lead_time, 90.0)) / 4.5,
+            -0.14 * np.exp(-lead_time / 7.0) + 0.02 * np.log1p(np.minimum(lead_time, 60.0)) / 4.0,
+        )
+
+        # Weather effect: pleasant anomaly boosts discretionary travel; snow/storm dampens non-event ADR
+        weather_effect = (
+            0.0025 * np.clip(tanom, -18.0, 18.0)
+            - np.where((sev == 1) & (tiers < 2), 0.09, 0.0)
+            - np.where((prec > 0.4) & (tiers < 2), 0.04, 0.0)
+        )
+
+        true_log_adr = log_base + dow_effect + season_effect + event_effect + lead_effect + weather_effect
+        true_market_adr = np.exp(true_log_adr)
+
+        # Host posted/asked nightly price spans wide enough (~0.55x-1.85x) so the occupancy
+        # classifier observes true overpricing rejections as well as underpriced quick bookings
+        host_sigma = np.where(tiers >= 2, 0.28, 0.24)
+        log_price_ratio = np.clip(rng.normal(0.0, host_sigma), -0.65, 0.65)
+        asked_price = np.clip(true_market_adr * np.exp(log_price_ratio), 35.0, 2500.0)
+
+        # --- Booking / Occupancy Probability (Strictly Decreasing in Asked Price / Market ADR) ---
+        # Base demand logit rises on weekends, summer/fall, and major events
+        base_logit = (
+            0.05
+            + np.where(np.isin(dows, [4, 5]), 0.55, -0.30)
+            + 0.42 * np.sin(2.0 * math.pi * (doys - 105.0) / 365.25)
+            + np.where(tiers == 3, 1.50, np.where(tiers == 2, 1.00, np.where(tiers == 1, 0.35, 0.0)))
+            * (0.55 + 0.45 * spatial_factor)
+            - np.where((sev == 1) & (tiers < 2), 0.45, 0.0)
+            + 0.015 * np.clip(tanom, -15.0, 15.0)
+            # Short lead time has fewer remaining shoppers for regular nights
+            - np.where((tiers < 2) & (lead_time < 5), 0.30, 0.0)
+        )
+
+        # Price elasticity: normal nights are sharply price-elastic (-5.2), mega events less elastic (-3.2)
+        elasticity = np.where(tiers >= 3, -3.2, np.where(tiers == 2, -3.8, -5.2))
+        booking_logit = base_logit + elasticity * log_price_ratio
+        booking_prob = 1.0 / (1.0 + np.exp(-np.clip(booking_logit, -10.0, 10.0)))
+        booked = (rng.random(k) < booking_prob).astype(int)
+
+        chunks.append(
+            pd.DataFrame(
+                {
+                    "listing_id": row.listing_id,
+                    "stay_date": date_arr[sel],
+                    "lead_time_days": lead_time.astype(int),
+                    "nightly_price": np.round(asked_price, 2),
+                    "booked": booked,
+                    "Beds": float(row.Beds),
+                    "Baths": float(row.Baths),
+                    "SqFt": float(row.SqFt),
+                    "Property Type": str(row.Property_Type_Norm),
+                    "Cluster_ID": str(int(float(row.Cluster_ID))),
+                    "Latitude": lat,
+                    "Longitude": lon,
+                    "LTR_Monthly_Baseline": round(float(row.LTR_Monthly_Baseline), 2),
+                    "Temp_Max_F": tmax,
+                    "Temp_Anomaly_F": tanom,
+                    "Precip_In": prec,
+                    "Is_Snow_Or_Storm": sev,
+                }
+            )
+        )
+
+    panel = pd.concat(chunks, ignore_index=True)
+    panel = panel.sort_values(["stay_date", "listing_id"]).reset_index(drop=True)
+
+    city_config.ensure_str_directories()
+    snap_path = city_config.str_raw_data_dir / f"str_raw_synthetic_{get_timestamp()}.csv"
+    panel.to_csv(snap_path, index=False)
+    print(
+        f"Generated calibrated STR panel for {city_config.display_name}: "
+        f"{len(panel):,} listing-nights across {panel['listing_id'].nunique()} properties -> {snap_path}"
+    )
+
+    meta = {
+        "data_source": "calibrated_synthetic",
+        "raw_snapshot": str(snap_path),
+        "n_listings": int(panel["listing_id"].nunique()),
+        "n_rows": int(len(panel)),
+        "weather_mode": "open_meteo_archive" if fetch_weather else "calibrated_mi_weather",
+    }
+    return panel, meta
+
+
+def train_str_models_for_city(
+    city_slug: str,
+    from_csv: Optional[str] = None,
+    n_listings: int = 90,
+    fetch_weather: bool = False,
+    skip_backup: bool = False,
+    verbose: bool = False,
+) -> dict:
+    """
+    Train, validate, and persist STR MultiQuantile ADR + Monotonic Occupancy models for a city.
+    """
+    city_config = CityConfig(city_slug)
+    city_config.ensure_str_directories()
+
+    print(f"\n{'=' * 66}")
+    print(f"STR DYNAMIC PRICING & OCCUPANCY PIPELINE — {city_config.display_name.upper()}, {city_config.state}")
+    print(f"{'=' * 66}")
+
+    backup_str_models(city_config, skip_backup=skip_backup)
+
+    if from_csv:
+        panel_df, ingest_meta = load_external_str_csv(
+            Path(from_csv), city_config, allow_weather_network=fetch_weather
+        )
+    else:
+        panel_df, ingest_meta = generate_calibrated_str_dataset(
+            city_config,
+            n_listings=n_listings,
+            fetch_weather=fetch_weather,
+        )
+
+    feat_df = build_str_feature_frame(
+        panel_df,
+        city_config=city_config,
+        allow_weather_network=False,
+    )
+
+    # Save processed panel for inspection/auditing
+    save_cols = [c for c in feat_df.columns if not c.startswith("_") and c != "stay_date_obj"]
+    feat_df[save_cols].to_csv(city_config.str_processed_path, index=False)
+
+    # --- Strict Temporal Train / Holdout Split (earliest 80% dates vs future 20% dates) ---
+    unique_dates_sorted = sorted(feat_df["stay_date_obj"].unique())
+    split_idx = max(1, int(len(unique_dates_sorted) * 0.80))
+    cutoff_date = unique_dates_sorted[min(split_idx, len(unique_dates_sorted) - 1)]
+
+    train_mask = feat_df["stay_date_obj"] < cutoff_date
+    val_mask = feat_df["stay_date_obj"] >= cutoff_date
+    tr_df = feat_df[train_mask].reset_index(drop=True)
+    va_df = feat_df[val_mask].reset_index(drop=True)
+
+    print(
+        f"Temporal split at {cutoff_date.isoformat()}: "
+        f"train={len(tr_df):,} rows, future holdout={len(va_df):,} rows"
+    )
+
+    # --- Step 1: MultiQuantile ADR Model (Temporal Evaluation) ---
+    adr_params = {
+        "iterations": 450,
+        "learning_rate": 0.06,
+        "depth": 6,
+        "l2_leaf_reg": 5.0,
+        "loss_function": f"MultiQuantile:alpha={','.join(str(q) for q in STR_QUANTILES)}",
+        "cat_features": STR_ADR_CAT_COLS,
+        "random_state": 42,
+        "verbose": 100 if verbose else 0,
+    }
+
+    y_tr_log = np.log1p(tr_df["nightly_price"].to_numpy(dtype=float))
+    y_va_usd = va_df["nightly_price"].to_numpy(dtype=float)
+
+    adr_eval_model = CatBoostRegressor(**adr_params)
+    adr_eval_model.fit(tr_df[STR_ADR_FEATURE_COLS], y_tr_log)
+
+    va_quantiles = predict_adr_quantiles(
+        adr_eval_model, va_df, {"adr_feature_names": STR_ADR_FEATURE_COLS, "target_transform": "log1p"}
+    )
+    va_p10, va_p50, va_p90 = va_quantiles[:, 0], va_quantiles[:, 1], va_quantiles[:, 2]
+
+    p50_rmse = float(np.sqrt(mean_squared_error(y_va_usd, va_p50)))
+    p50_mae = float(mean_absolute_error(y_va_usd, va_p50))
+    p50_mape = float(np.mean(np.abs(y_va_usd - va_p50) / np.maximum(y_va_usd, 1.0)) * 100.0)
+    pb_10 = pinball_loss(y_va_usd, va_p10, 0.1)
+    pb_50 = pinball_loss(y_va_usd, va_p50, 0.5)
+    pb_90 = pinball_loss(y_va_usd, va_p90, 0.9)
+    cov_10 = float(np.mean(y_va_usd <= va_p10))
+    cov_50 = float(np.mean(y_va_usd <= va_p50))
+    cov_90 = float(np.mean(y_va_usd <= va_p90))
+    cov_80_band = float(np.mean((y_va_usd >= va_p10) & (y_va_usd <= va_p90)))
+
+    print(
+        f"Temporal Holdout ADR: P50 RMSE=${p50_rmse:.2f} | MAE=${p50_mae:.2f} | MAPE={p50_mape:.1f}% | "
+        f"80% Band Coverage={cov_80_band * 100:.1f}% (p10={cov_10:.2f}, p50={cov_50:.2f}, p90={cov_90:.2f})"
+    )
+
+    # --- Step 2: Leakage-Safe Out-Of-Fold Market_ADR_P50 for Occupancy Training ---
+    print("Computing out-of-fold Market_ADR_P50 (listing-grouped CV) for occupancy model...")
+    oof_p50_tr = np.empty(len(tr_df), dtype=float)
+    n_groups = int(tr_df["listing_id"].nunique())
+    n_splits = min(3, max(2, n_groups))
+    gkf = GroupKFold(n_splits=n_splits)
+
+    oof_params = dict(adr_params)
+    oof_params["iterations"] = 250
+    oof_params["verbose"] = 0
+
+    for fold_tr, fold_va in gkf.split(tr_df, y_tr_log, groups=tr_df["listing_id"]):
+        m_fold = CatBoostRegressor(**oof_params)
+        m_fold.fit(tr_df.iloc[fold_tr][STR_ADR_FEATURE_COLS], y_tr_log[fold_tr])
+        preds_fold = predict_adr_quantiles(
+            m_fold,
+            tr_df.iloc[fold_va],
+            {"adr_feature_names": STR_ADR_FEATURE_COLS, "target_transform": "log1p"},
+        )
+        oof_p50_tr[fold_va] = preds_fold[:, 1]
+
+    # Attach leak-free market p50 and asked-to-market price ratios
+    tr_occ = tr_df.copy()
+    tr_occ["Market_ADR_P50"] = np.maximum(oof_p50_tr, 25.0)
+    tr_occ["Price_To_Market_Ratio"] = tr_occ["nightly_price"] / tr_occ["Market_ADR_P50"]
+    tr_occ["Log_Price_Ratio"] = np.log(np.maximum(tr_occ["Price_To_Market_Ratio"], 0.25))
+
+    va_occ = va_df.copy()
+    va_occ["Market_ADR_P50"] = np.maximum(va_p50, 25.0)
+    va_occ["Price_To_Market_Ratio"] = va_occ["nightly_price"] / va_occ["Market_ADR_P50"]
+    va_occ["Log_Price_Ratio"] = np.log(np.maximum(va_occ["Price_To_Market_Ratio"], 0.25))
+
+    # --- Step 3: Monotonic Occupancy Classifier (Temporal Evaluation) ---
+    occ_params = {
+        "iterations": 400,
+        "learning_rate": 0.05,
+        "depth": 6,
+        "l2_leaf_reg": 6.0,
+        "loss_function": "Logloss",
+        "cat_features": STR_OCC_CAT_COLS,
+        "monotone_constraints": STR_OCC_MONOTONE_CONSTRAINTS,
+        "random_state": 42,
+        "verbose": 100 if verbose else 0,
+    }
+
+    y_tr_occ = tr_occ["booked"].to_numpy(dtype=int)
+    y_va_occ = va_occ["booked"].to_numpy(dtype=int)
+
+    occ_eval_model = CatBoostClassifier(**occ_params)
+    occ_eval_model.fit(tr_occ[STR_OCC_FEATURE_COLS], y_tr_occ)
+
+    va_occ_probs = occ_eval_model.predict_proba(va_occ[STR_OCC_FEATURE_COLS])[:, 1]
+    occ_auc = float(roc_auc_score(y_va_occ, va_occ_probs)) if len(np.unique(y_va_occ)) > 1 else 0.5
+    occ_brier = float(brier_score_loss(y_va_occ, va_occ_probs))
+    occ_ll = float(log_loss(y_va_occ, np.clip(va_occ_probs, 1e-6, 1.0 - 1e-6)))
+    base_occ_rate = float(np.mean(y_va_occ))
+
+    print(
+        f"Temporal Holdout Occupancy: ROC-AUC={occ_auc:.3f} | Brier={occ_brier:.3f} | "
+        f"LogLoss={occ_ll:.3f} | Holdout Base Occ={base_occ_rate * 100:.1f}%"
+    )
+
+    # --- Step 4: Verify Monotonicity & Simulate RevPAN Lift on Holdout Sample ---
+    eval_sample = va_df.sample(n=min(150, len(va_df)), random_state=42).reset_index(drop=True)
+    eval_meta_stub = {
+        "adr_feature_names": STR_ADR_FEATURE_COLS,
+        "occ_feature_names": STR_OCC_FEATURE_COLS,
+        "target_transform": "log1p",
+    }
+    opt_results = optimize_nightly_prices_batch(
+        adr_model=adr_eval_model,
+        occ_model=occ_eval_model,
+        feature_df=eval_sample,
+        metadata=eval_meta_stub,
+        marginal_cost_per_booked_night=18.0,
+    )
+    monotonic_ok = all(
+        all(
+            item["elasticity_curve"][j]["occupancy_prob"]
+            >= item["elasticity_curve"][j + 1]["occupancy_prob"] - 1e-6
+            for j in range(len(item["elasticity_curve"]) - 1)
+        )
+        for item in opt_results
+    )
+    avg_opt_revpan = float(np.mean([r["expected_revpan"] for r in opt_results]))
+    avg_p50_revpan = float(np.mean([r["market_p50_revpan"] for r in opt_results]))
+    revpan_lift_pct = (
+        (avg_opt_revpan - avg_p50_revpan) / avg_p50_revpan * 100.0 if avg_p50_revpan > 0 else 0.0
+    )
+    print(
+        f"Policy Check: Monotonicity verified={monotonic_ok} | "
+        f"Avg Opt RevPAN=${avg_opt_revpan:.1f} vs P50=${avg_p50_revpan:.1f} (+{revpan_lift_pct:.1f}%)"
+    )
+
+    # --- Step 5: Train Final Production Models on Full Dataset ---
+    print("Training final production STR MultiQuantile ADR + Occupancy models on full panel...")
+    full_y_log = np.log1p(feat_df["nightly_price"].to_numpy(dtype=float))
+    final_adr_model = CatBoostRegressor(**adr_params)
+    final_adr_model.fit(feat_df[STR_ADR_FEATURE_COLS], full_y_log)
+
+    # OOF Market_ADR_P50 across full dataset so final occupancy model is also leak-free
+    full_oof_p50 = np.empty(len(feat_df), dtype=float)
+    n_groups_full = int(feat_df["listing_id"].nunique())
+    gkf_full = GroupKFold(n_splits=min(3, max(2, n_groups_full)))
+    for fold_tr, fold_va in gkf_full.split(feat_df, full_y_log, groups=feat_df["listing_id"]):
+        m_fold = CatBoostRegressor(**oof_params)
+        m_fold.fit(feat_df.iloc[fold_tr][STR_ADR_FEATURE_COLS], full_y_log[fold_tr])
+        preds_fold = predict_adr_quantiles(
+            m_fold,
+            feat_df.iloc[fold_va],
+            {"adr_feature_names": STR_ADR_FEATURE_COLS, "target_transform": "log1p"},
+        )
+        full_oof_p50[fold_va] = preds_fold[:, 1]
+
+    full_occ_df = feat_df.copy()
+    full_occ_df["Market_ADR_P50"] = np.maximum(full_oof_p50, 25.0)
+    full_occ_df["Price_To_Market_Ratio"] = full_occ_df["nightly_price"] / full_occ_df["Market_ADR_P50"]
+    full_occ_df["Log_Price_Ratio"] = np.log(np.maximum(full_occ_df["Price_To_Market_Ratio"], 0.25))
+
+    final_occ_model = CatBoostClassifier(**occ_params)
+    final_occ_model.fit(full_occ_df[STR_OCC_FEATURE_COLS], full_occ_df["booked"].to_numpy(dtype=int))
+
+    # Save models
+    final_adr_model.save_model(str(city_config.str_adr_model_path))
+    final_occ_model.save_model(str(city_config.str_occ_model_path))
+
+    # Top feature importances for transparency
+    adr_importances = dict(
+        sorted(
+            zip(STR_ADR_FEATURE_COLS, [round(float(v), 2) for v in final_adr_model.get_feature_importance()]),
+            key=lambda kv: kv[1],
+            reverse=True,
+        )[:10]
+    )
+
+    metadata = {
+        "city": city_config.slug,
+        "city_display_name": city_config.display_name,
+        "city_state": city_config.state,
+        "training_date": get_timestamp(),
+        "data_source": ingest_meta["data_source"],
+        "ingest_metadata": ingest_meta,
+        "adr_model_type": "CatBoostRegressor(MultiQuantile)",
+        "occ_model_type": "CatBoostClassifier(Logloss+MonotonePrice)",
+        "quantiles": list(STR_QUANTILES),
+        "target_transform": "log1p",
+        "adr_feature_names": STR_ADR_FEATURE_COLS,
+        "adr_categorical_features": STR_ADR_CAT_COLS,
+        "occ_feature_names": STR_OCC_FEATURE_COLS,
+        "occ_categorical_features": STR_OCC_CAT_COLS,
+        "monotone_constrained_features": ["Price_To_Market_Ratio", "Log_Price_Ratio"],
+        "n_rows": int(len(feat_df)),
+        "n_listings": int(feat_df["listing_id"].nunique()),
+        "date_range": {
+            "start": min(unique_dates_sorted).isoformat(),
+            "end": max(unique_dates_sorted).isoformat(),
+            "temporal_holdout_cutoff": cutoff_date.isoformat(),
+        },
+        "validation_metrics": {
+            "split_strategy": "temporal_80_20_holdout + listing_grouped_oof_p50",
+            "adr_p50_rmse": round(p50_rmse, 2),
+            "adr_p50_mae": round(p50_mae, 2),
+            "adr_p50_mape_pct": round(p50_mape, 2),
+            "pinball_loss_p10": round(pb_10, 2),
+            "pinball_loss_p50": round(pb_50, 2),
+            "pinball_loss_p90": round(pb_90, 2),
+            "empirical_coverage_p10": round(cov_10, 3),
+            "empirical_coverage_p50": round(cov_50, 3),
+            "empirical_coverage_p90": round(cov_90, 3),
+            "interval_80_coverage": round(cov_80_band, 3),
+            "occ_roc_auc": round(occ_auc, 3),
+            "occ_brier_score": round(occ_brier, 4),
+            "occ_log_loss": round(occ_ll, 4),
+            "holdout_base_occupancy_rate": round(base_occ_rate, 3),
+            "monotonicity_verified": bool(monotonic_ok),
+            "simulated_revpan_lift_vs_p50_pct": round(revpan_lift_pct, 2),
+        },
+        "top_adr_feature_importances": adr_importances,
+    }
+
+    with open(city_config.str_metadata_path, "w") as f:
+        json.dump(metadata, f, indent=2)
+
+    print(f"Saved STR models & metadata to {city_config.str_model_dir}")
+    return metadata
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Train STR MultiQuantile ADR + Monotonic Occupancy models for Michigan cities."
+    )
+    parser.add_argument(
+        "--city",
+        type=str,
+        default="ann_arbor",
+        help="City slug from config/cities.json (default: ann_arbor)",
+    )
+    parser.add_argument(
+        "--all-trained",
+        action="store_true",
+        help="Train STR models for all cities that currently have trained LTR models",
+    )
+    parser.add_argument(
+        "--from-csv",
+        type=str,
+        default=None,
+        help="Path to an external STR calendar CSV (AirDNA/Inside Airbnb/PriceLabs/PMS)",
+    )
+    parser.add_argument(
+        "--n-listings",
+        type=int,
+        default=90,
+        help="Max distinct listings to sample for calibrated synthetic panel (default: 90)",
+    )
+    parser.add_argument(
+        "--fetch-weather",
+        action="store_true",
+        help="Fetch historical daily weather from Open-Meteo Archive API instead of climatology",
+    )
+    parser.add_argument(
+        "--skip-backup",
+        action="store_true",
+        help="Skip backing up existing STR models before overwriting",
+    )
+    parser.add_argument("--verbose", action="store_true", help="Print CatBoost training progress")
+
+    args = parser.parse_args()
+
+    cities = CityConfig.list_trained_cities() if args.all_trained else [args.city]
+    for slug in cities:
+        train_str_models_for_city(
+            city_slug=slug,
+            from_csv=args.from_csv if not args.all_trained else None,
+            n_listings=args.n_listings,
+            fetch_weather=args.fetch_weather,
+            skip_backup=args.skip_backup,
+            verbose=args.verbose,
+        )
+
+
+if __name__ == "__main__":
+    main()

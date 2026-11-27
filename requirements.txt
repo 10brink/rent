@@ -1,6 +1,6 @@
-playwright
 pandas
-playwright-stealth==1.0.6
+numpy
+scikit-learn
 requests
 flask
 catboost

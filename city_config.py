@@ -63,6 +63,8 @@ class CityConfig:
         self.state = city_data['state']
         self.center_lat = city_data['center_lat']
         self.center_lon = city_data['center_lon']
+        self.campus_lat = city_data.get('campus_lat', self.center_lat)
+        self.campus_lon = city_data.get('campus_lon', self.center_lon)
         self.radius_miles = city_data['radius_miles']
         self.n_clusters = city_data['n_clusters']
 
@@ -117,6 +119,46 @@ class CityConfig:
         """Directory for model backups."""
         return self.model_dir / 'backups'
 
+    @property
+    def str_data_dir(self) -> Path:
+        """Directory containing short-term rental (STR) data files for this city."""
+        return self.data_dir / 'str'
+
+    @property
+    def str_raw_data_dir(self) -> Path:
+        """Directory for immutable timestamped raw STR snapshots."""
+        return self.str_data_dir / 'raw'
+
+    @property
+    def str_processed_path(self) -> Path:
+        """Path to the processed STR calendar panel CSV."""
+        return self.str_data_dir / 'str_calendar_processed.csv'
+
+    @property
+    def str_model_dir(self) -> Path:
+        """Directory containing trained STR quantile ADR & occupancy models."""
+        return self.model_dir / 'str'
+
+    @property
+    def str_adr_model_path(self) -> Path:
+        """Path to the trained CatBoost MultiQuantile ADR model."""
+        return self.str_model_dir / 'str_adr_quantile_model.cbm'
+
+    @property
+    def str_occ_model_path(self) -> Path:
+        """Path to the trained CatBoost monotonic occupancy classifier."""
+        return self.str_model_dir / 'str_occupancy_model.cbm'
+
+    @property
+    def str_metadata_path(self) -> Path:
+        """Path to the STR model metadata JSON."""
+        return self.str_model_dir / 'str_model_metadata.json'
+
+    @property
+    def str_backup_dir(self) -> Path:
+        """Directory for STR model backups."""
+        return self.str_model_dir / 'backups'
+
     def ensure_directories(self) -> None:
         """Create all necessary directories for this city."""
         self.model_dir.mkdir(parents=True, exist_ok=True)
@@ -124,9 +166,24 @@ class CityConfig:
         self.raw_data_dir.mkdir(parents=True, exist_ok=True)
         self.backup_dir.mkdir(parents=True, exist_ok=True)
 
+    def ensure_str_directories(self) -> None:
+        """Create all necessary STR directories for this city."""
+        self.str_data_dir.mkdir(parents=True, exist_ok=True)
+        self.str_raw_data_dir.mkdir(parents=True, exist_ok=True)
+        self.str_model_dir.mkdir(parents=True, exist_ok=True)
+        self.str_backup_dir.mkdir(parents=True, exist_ok=True)
+
     def has_trained_model(self) -> bool:
         """Check if a trained model exists for this city."""
         return self.model_path.exists() and self.metadata_path.exists()
+
+    def has_trained_str_model(self) -> bool:
+        """Check if trained STR ADR + occupancy models exist for this city."""
+        return (
+            self.str_adr_model_path.exists()
+            and self.str_occ_model_path.exists()
+            and self.str_metadata_path.exists()
+        )
 
     @classmethod
     def list_cities(cls) -> list:
@@ -143,6 +200,11 @@ class CityConfig:
     def list_trained_cities(cls) -> list:
         """Return list of city slugs that have trained models."""
         return [slug for slug in cls.list_cities() if cls(slug).has_trained_model()]
+
+    @classmethod
+    def list_trained_str_cities(cls) -> list:
+        """Return list of city slugs that have trained STR models."""
+        return [slug for slug in cls.list_cities() if cls(slug).has_trained_str_model()]
 
     def __repr__(self) -> str:
         return f"CityConfig('{self.slug}')"

@@ -1,0 +1,88 @@
+{
+  "feature_names": [
+    "Beds",
+    "Baths",
+    "SqFt",
+    "Property Type",
+    "Cluster_ID",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed"
+  ],
+  "categorical_features": [
+    "Property Type",
+    "Cluster_ID"
+  ],
+  "model_type": "CatBoostRegressor",
+  "model_file": "/Users/nicktenbrink/Documents/programming/rent/models/east_lansing/rental_price_model.cbm",
+  "hyperparameters": {
+    "iterations": 250,
+    "learning_rate": 0.05,
+    "depth": 4,
+    "l2_leaf_reg": 8.0
+  },
+  "cluster_centroids": {
+    "0": {
+      "latitude": 42.7348765,
+      "longitude": -84.46894453,
+      "count": 10,
+      "name": "Southeast Marble"
+    },
+    "1": {
+      "latitude": 42.75425236842105,
+      "longitude": -84.49237284210527,
+      "count": 19,
+      "name": "East Lansing"
+    },
+    "2": {
+      "latitude": 42.77904,
+      "longitude": -84.43933,
+      "count": 1,
+      "name": "Clinton County"
+    }
+  },
+  "cv_strategy": "GroupKFold(5, by=building, iqr=by_property_type)",
+  "cv_rmse": 274.39157069750166,
+  "cv_rmse_log": 0.27938134299582124,
+  "cv_mae": 217.46213358042485,
+  "cv_rmse_all": 563.8218954136669,
+  "cv_rmse_log_all": 0.4395002081693501,
+  "cv_metrics_by_type": {
+    "Apartment": {
+      "n": 21,
+      "cv_rmse": 208.83641543916792,
+      "cv_mae": 166.94067957094805,
+      "cv_rmse_log": 0.23691298375060824
+    }
+  },
+  "target_transform": "log1p",
+  "time_rmse": 567.5366898608153,
+  "time_rmse_log": 0.47243641366080935,
+  "time_rmse_all": 1099.1402886150192,
+  "time_split_date": "2026-02-01T00:00:00+00:00",
+  "comps_metrics": {
+    "mae": 302.9275862068966,
+    "rmse": 466.0024015773546,
+    "mape": 30.393999899638118,
+    "n_predictions": 29,
+    "k": 5
+  },
+  "training_date": "20261126",
+  "n_samples": 26,
+  "n_outliers_removed": 4,
+  "city": "east_lansing",
+  "city_display_name": "East Lansing",
+  "city_state": "MI",
+  "city_center": {
+    "lat": 42.7369,
+    "lon": -84.4839
+  },
+  "city_campus": {
+    "lat": 42.7251,
+    "lon": -84.4814
+  },
+  "city_radius_miles": 5
+}

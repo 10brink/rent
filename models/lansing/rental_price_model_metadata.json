@@ -1,0 +1,130 @@
+{
+  "feature_names": [
+    "Beds",
+    "Baths",
+    "SqFt",
+    "Property Type",
+    "Cluster_ID",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed"
+  ],
+  "categorical_features": [
+    "Property Type",
+    "Cluster_ID"
+  ],
+  "model_type": "CatBoostRegressor",
+  "model_file": "/Users/nicktenbrink/Documents/programming/rent/models/lansing/rental_price_model.cbm",
+  "hyperparameters": {
+    "iterations": 250,
+    "learning_rate": 0.05,
+    "depth": 4,
+    "l2_leaf_reg": 8.0
+  },
+  "cluster_centroids": {
+    "0": {
+      "latitude": 42.74446654545455,
+      "longitude": -84.5958160909091,
+      "count": 11,
+      "name": "Lansing Charter Township"
+    },
+    "1": {
+      "latitude": 42.74109108333333,
+      "longitude": -84.55506616666666,
+      "count": 36,
+      "name": "Old Forest"
+    },
+    "2": {
+      "latitude": 42.677215571428576,
+      "longitude": -84.55275090476191,
+      "count": 21,
+      "name": "Kaynorth"
+    },
+    "3": {
+      "latitude": 42.737111125,
+      "longitude": -84.635695125,
+      "count": 8,
+      "name": "Eaton County"
+    },
+    "4": {
+      "latitude": 42.697878079519285,
+      "longitude": -84.5884864561332,
+      "count": 21,
+      "name": "Colonial Village"
+    },
+    "5": {
+      "latitude": 42.742720937870224,
+      "longitude": -84.51920663366889,
+      "count": 18,
+      "name": "Fairview"
+    },
+    "6": {
+      "latitude": 42.72361903783783,
+      "longitude": -84.54472226486483,
+      "count": 37,
+      "name": "River Point"
+    },
+    "7": {
+      "latitude": 42.68896966666667,
+      "longitude": -84.50742716666666,
+      "count": 6,
+      "name": "Forest View"
+    }
+  },
+  "cv_strategy": "GroupKFold(5, by=building, iqr=by_property_type)",
+  "cv_rmse": 215.53486001680633,
+  "cv_rmse_log": 0.18941565350055092,
+  "cv_mae": 166.66952840480027,
+  "cv_rmse_all": 227.6663953968225,
+  "cv_rmse_log_all": 0.2055668763765853,
+  "cv_metrics_by_type": {
+    "Apartment": {
+      "n": 98,
+      "cv_rmse": 204.09229278248966,
+      "cv_mae": 159.30254587503728,
+      "cv_rmse_log": 0.1880828175830534
+    },
+    "Condo": {
+      "n": 21,
+      "cv_rmse": 185.22833610470914,
+      "cv_mae": 148.36252730850777,
+      "cv_rmse_log": 0.19525520706047572
+    },
+    "Single Family": {
+      "n": 31,
+      "cv_rmse": 250.6180159995342,
+      "cv_mae": 202.06110088115062,
+      "cv_rmse_log": 0.18555320274789358
+    }
+  },
+  "target_transform": "log1p",
+  "time_rmse": 267.7188941710278,
+  "time_rmse_log": 0.25786779188705866,
+  "time_rmse_all": 282.7135607529683,
+  "time_split_date": "2026-02-01T00:00:00+00:00",
+  "comps_metrics": {
+    "mae": 203.504033970276,
+    "rmse": 263.3149976685133,
+    "mape": 18.966413137767713,
+    "n_predictions": 157,
+    "k": 5
+  },
+  "training_date": "20261126",
+  "n_samples": 153,
+  "n_outliers_removed": 5,
+  "city": "lansing",
+  "city_display_name": "Lansing",
+  "city_state": "MI",
+  "city_center": {
+    "lat": 42.7325,
+    "lon": -84.5555
+  },
+  "city_campus": {
+    "lat": 42.7251,
+    "lon": -84.4814
+  },
+  "city_radius_miles": 8
+}

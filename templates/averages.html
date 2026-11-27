@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Average Rents by City — Rental Price Predictor</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap');
+
+        :root {
+            --ink: #1f2a2a;
+            --muted: #445257;
+            --accent: #0f766e;
+            --accent-dark: #0b5b55;
+            --panel: rgba(255, 255, 255, 0.92);
+            --panel-strong: rgba(255, 255, 255, 0.98);
+            --shadow: 0 24px 70px rgba(12, 30, 32, 0.22);
+            --border: rgba(15, 118, 110, 0.2);
+            --grid: rgba(15, 118, 110, 0.12);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Open Sans', sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            padding: 48px 20px 64px;
+            background:
+                radial-gradient(circle at top right, rgba(15, 118, 110, 0.12), transparent 52%),
+                linear-gradient(135deg, rgba(250, 244, 233, 0.78), rgba(215, 237, 232, 0.5));
+            color: var(--ink);
+        }
+        h1 {
+            font-family: 'Open Sans', sans-serif;
+            color: #14201f;
+            text-align: center;
+            font-size: clamp(2rem, 2.4vw + 1.6rem, 3rem);
+            margin: 0 0 12px;
+            letter-spacing: 0.4px;
+        }
+        .page-wrap {
+            max-width: 1080px;
+            margin: 0 auto;
+        }
+        .card {
+            background: var(--panel);
+            padding: 26px 28px 30px;
+            border-radius: 18px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            animation: fadeUp 0.6s ease-out both;
+        }
+        .lead {
+            color: var(--muted);
+            font-size: 15px;
+            line-height: 1.6;
+            margin: 0 0 10px;
+        }
+        .timestamp {
+            font-size: 13px;
+            color: #5a6a66;
+            margin-bottom: 18px;
+        }
+        .city-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 16px 0 24px;
+        }
+        .city-chip {
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(15, 118, 110, 0.22);
+            background: rgba(255, 255, 255, 0.85);
+            color: #1b2b2a;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .city-chip:hover {
+            background: rgba(15, 118, 110, 0.12);
+            color: var(--accent-dark);
+        }
+        .city-card {
+            margin-top: 20px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 18px 20px 22px;
+            box-shadow: 0 18px 50px rgba(12, 30, 32, 0.12);
+        }
+        .city-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin: 0 0 12px;
+            color: #14201f;
+        }
+        .table-wrap {
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid var(--grid);
+            background: var(--panel-strong);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            min-width: 640px;
+        }
+        thead th {
+            text-align: left;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #5a6a66;
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--grid);
+            background: rgba(245, 251, 250, 0.85);
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+        tbody td {
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(15, 118, 110, 0.1);
+            vertical-align: top;
+        }
+        tbody tr:nth-child(even) {
+            background: rgba(238, 248, 246, 0.6);
+        }
+        .bed-label {
+            font-weight: 600;
+            color: #1c2d2b;
+        }
+        .cell {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .cell-price {
+            font-weight: 600;
+            color: #0b5b55;
+        }
+        .cell-sub {
+            font-size: 11px;
+            color: #6a7875;
+        }
+        .cell-empty {
+            color: #9aa8a4;
+            font-style: italic;
+        }
+        .empty {
+            padding: 18px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px dashed rgba(15, 118, 110, 0.25);
+            color: #546361;
+        }
+        .footer-links {
+            text-align: center;
+            margin-top: 18px;
+            font-size: 13px;
+            color: #5a6a66;
+        }
+        .footer-links a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .footer-links a:hover {
+            color: var(--accent-dark);
+            text-decoration: underline;
+        }
+        .footer-links .sep {
+            margin: 0 10px;
+            color: #7b8a86;
+        }
+        @keyframes fadeUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        @media (max-width: 720px) {
+            body {
+                padding: 32px 16px 48px;
+            }
+            .card {
+                padding: 22px;
+            }
+            .city-card {
+                padding: 16px 16px 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="page-wrap">
+        <h1>Average Rents by City</h1>
+        <div class="card">
+            <p class="lead">
+                Monthly average rents by property type and bed count. Cells show the average price
+                and the number of listings contributing to that average.
+            </p>
+            {% if updated_date %}
+            <div class="timestamp">Data updated {{ updated_date }}.</div>
+            {% endif %}
+
+            {% if city_tables %}
+            <div class="city-nav">
+                {% for city in city_tables %}
+                <a class="city-chip" href="#city-{{ city.slug if city.slug else loop.index }}">{{ city.city }}</a>
+                {% endfor %}
+            </div>
+
+            {% for city in city_tables %}
+            <div class="city-card" id="city-{{ city.slug if city.slug else loop.index }}">
+                <h2 class="city-title">{{ city.city }}</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Beds</th>
+                                {% for prop in city.property_types %}
+                                <th>{{ prop }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for bed in city.beds %}
+                            <tr>
+                                <td class="bed-label">{{ bed }}</td>
+                                {% for prop in city.property_types %}
+                                {% set cell = city.cells.get(prop, {}).get(bed) %}
+                                <td>
+                                    {% if cell %}
+                                    <div class="cell">
+                                        <span class="cell-price">${{ "{:,.0f}".format(cell.avg_price) }}</span>
+                                        <span class="cell-sub">{{ cell.listings }} listings</span>
+                                    </div>
+                                    {% else %}
+                                    <span class="cell-empty">—</span>
+                                    {% endif %}
+                                </td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="empty">
+                No processed data found yet. Run the pipeline to generate city datasets.
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="footer-links">
+            <a href="/">Back to the predictor</a>
+            <span class="sep">&middot;</span>
+            <a href="/str">STR dynamic pricing</a>
+            <span class="sep">&middot;</span>
+            <a href="/methodology">Methodology &amp; error confidence</a>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Methodology — Rental Price Predictor</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap');
+
+        :root {
+            --ink: #1f2a2a;
+            --muted: #445257;
+            --accent: #0f766e;
+            --accent-dark: #0b5b55;
+            --panel: rgba(255, 255, 255, 0.9);
+            --panel-strong: rgba(255, 255, 255, 0.97);
+            --shadow: 0 24px 70px rgba(12, 30, 32, 0.24);
+            --border: rgba(15, 118, 110, 0.2);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Open Sans', sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            padding: 48px 20px 64px;
+            background: linear-gradient(135deg, rgba(250, 244, 233, 0.7), rgba(215, 237, 232, 0.45));
+            color: var(--ink);
+        }
+        h1 {
+            font-family: 'Open Sans', sans-serif;
+            color: #14201f;
+            text-align: center;
+            font-size: clamp(2rem, 2.4vw + 1.6rem, 3rem);
+            margin: 0 0 16px;
+            letter-spacing: 0.5px;
+        }
+        .page-wrap {
+            max-width: 860px;
+            margin: 0 auto;
+        }
+        .card {
+            background: var(--panel);
+            padding: 28px;
+            border-radius: 18px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(8px);
+        }
+        .lead {
+            color: var(--muted);
+            font-size: 16px;
+            line-height: 1.6;
+            margin: 0 0 18px;
+        }
+        .section-title {
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            font-size: 12px;
+            color: #5a6a66;
+            margin: 22px 0 10px;
+        }
+        .method-grid {
+            display: grid;
+            gap: 14px;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        }
+        .pill {
+            background: var(--panel-strong);
+            border: 1px solid rgba(15, 118, 110, 0.18);
+            border-radius: 14px;
+            padding: 14px 16px;
+            font-size: 14px;
+            color: #2f4240;
+        }
+        .pill strong {
+            display: block;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #5a6a66;
+            margin-bottom: 6px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+            font-size: 14px;
+        }
+        thead th {
+            text-align: left;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #5a6a66;
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(15, 118, 110, 0.2);
+        }
+        tbody td {
+            padding: 12px;
+            border-bottom: 1px solid rgba(15, 118, 110, 0.12);
+        }
+        .error-tag {
+            font-weight: 600;
+            color: #0b5b55;
+        }
+        .footer-link {
+            text-align: center;
+            margin-top: 18px;
+        }
+        .footer-link a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .footer-link a:hover {
+            color: var(--accent-dark);
+            text-decoration: underline;
+        }
+        .footer-link .footer-sep {
+            margin: 0 10px;
+            color: #7b8a86;
+        }
+        @media (max-width: 640px) {
+            body {
+                padding: 32px 16px 48px;
+            }
+            .card {
+                padding: 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="page-wrap">
+        <h1>Methodology</h1>
+        <div class="card">
+            <p class="lead">
+                Each city uses a separate rental pricing model trained on listings from that city.
+                When you submit an address, the app geocodes it, detects the nearest supported city,
+                and runs the prediction using that city’s model.
+            </p>
+
+            <div class="section-title">Model Overview</div>
+            <div class="method-grid">
+                <div class="pill">
+                    <strong>Model Type</strong>
+                    CatBoost gradient-boosted decision trees (regression).
+                </div>
+                <div class="pill">
+                    <strong>Features</strong>
+                    Beds, baths, square feet, property type, neighborhood cluster, coordinates, distance to city center, and size/bath ratios.
+                </div>
+                <div class="pill">
+                    <strong>Error Confidence</strong>
+                    Expected ranges use multiplicative log-RMSE bands from building-grouped cross-validation so ranges scale naturally with rent.
+                </div>
+            </div>
+
+            <div class="section-title">Prediction Modes</div>
+            <div class="method-grid">
+                <div class="pill">
+                    <strong>Auto (Default)</strong>
+                    Uses the city model unless a comps-only rule applies for a specific city/type.
+                </div>
+                <div class="pill">
+                    <strong>Model</strong>
+                    Predicts with the trained CatBoost model for the detected city.
+                </div>
+                <div class="pill">
+                    <strong>Comps Average</strong>
+                    Averages the closest 3–5 comparable rentals (KNN on beds, baths, sqft, and proximity).
+                </div>
+            </div>
+
+            <div class="section-title">Comps Error Range</div>
+            <p class="lead">
+                For comps-average mode, the “expected range” is the min–max of the matched comps used
+                in the average. This is not a cross‑validated RMSE band, and it reflects only the
+                spread of the specific comps returned.
+            </p>
+
+            <div class="section-title">City Models &amp; Error</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>City</th>
+                        <th>Model</th>
+                        <th>CatBoost CV RMSE </th>
+                        <th>Comps Avg Error (k={{ comps_k }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for city in cities %}
+                    <tr>
+                        <td>{{ city.name }}, {{ city.state }}</td>
+                        <td>{{ city.model_type }}</td>
+                        <td class="error-tag">
+                            {{ city.cv_rmse_display }}{% if city.cv_pct_display %} ({{ city.cv_pct_display }}){% endif %}
+                        </td>
+                        <td>
+                            <div><strong>RMSE:</strong> {{ city.comps_rmse_display }}</div>
+                            <div><strong>n:</strong> {{ city.comps_n if city.comps_n else 'n/a' }}</div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <div class="section-title">Comps Validation</div>
+            <p class="lead">
+                Comps-average metrics are calculated with leave-one-out evaluation on each city’s
+                dataset using the same similarity scoring as the app (beds, baths, sqft, and distance).
+                Comparables are matched within the same property type when available.
+            </p>
+
+            <div class="section-title">Interpreting Confidence</div>
+            <p class="lead">
+                Because models are trained on log(price), the “expected range” shown in the app uses
+                each city’s building-grouped cross-validated log-RMSE as a multiplicative band
+                around the predicted rent (falling back to ±RMSE for legacy models). This is a
+                statistical estimate based on past listings, not a guarantee for any individual property.
+            </p>
+        </div>
+
+        <div class="footer-link">
+            <a href="/">Back to the predictor</a>
+            <span class="footer-sep">&middot;</span>
+            <a href="/str">STR dynamic pricing</a>
+            <span class="footer-sep">&middot;</span>
+            <a href="/averages">Average rents by city</a>
+        </div>
+    </div>
+</body>
+</html>
