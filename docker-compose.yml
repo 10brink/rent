@@ -1,0 +1,10 @@
+services:
+  rent-predictor:
+    build: .
+    container_name: rent-predictor
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5001:5001"
+    environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://ntenbrink.com,https://www.ntenbrink.com,https://10brink.github.io,http://localhost:4321,http://127.0.0.1:4321}
+    mem_limit: 768m

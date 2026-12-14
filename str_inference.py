@@ -767,6 +767,18 @@ def optimize_nightly_prices_batch(
 
         row_meta = feature_df.iloc[i]
         stay_d = row_meta["stay_date_obj"]
+        raw_event_name = row_meta.get("_event_name")
+        event_name = (
+            None
+            if raw_event_name is None or (not isinstance(raw_event_name, str) and pd.isna(raw_event_name))
+            else (raw_event_name if raw_event_name.strip() else None)
+        )
+        raw_weather_src = row_meta.get("_weather_source", "climatology")
+        weather_source = (
+            "climatology"
+            if raw_weather_src is None or (not isinstance(raw_weather_src, str) and pd.isna(raw_weather_src))
+            else str(raw_weather_src)
+        )
         results.append(
             {
                 "date": stay_d.isoformat(),
@@ -784,7 +796,7 @@ def optimize_nightly_prices_batch(
                 "market_p50_occupancy_prob": round(p50_occ, 3),
                 "market_p50_revpan": round(p50_revpan, 1),
                 "event": {
-                    "name": row_meta.get("_event_name"),
+                    "name": event_name,
                     "category": str(row_meta["Event_Category"]),
                     "tier": int(row_meta["Event_Tier"]),
                     "is_eve": bool(int(row_meta["Is_Event_Eve"])),
@@ -795,7 +807,7 @@ def optimize_nightly_prices_batch(
                     "temp_anomaly_f": round(float(row_meta["Temp_Anomaly_F"]), 1),
                     "precip_in": round(float(row_meta["Precip_In"]), 2),
                     "is_snow_or_storm": bool(int(row_meta["Is_Snow_Or_Storm"])),
-                    "source": str(row_meta.get("_weather_source", "climatology")),
+                    "source": weather_source,
                 },
                 "elasticity_curve": curve,
             }

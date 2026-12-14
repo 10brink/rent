@@ -24,7 +24,8 @@ from pathlib import Path
 from typing import Optional
 
 import pandas as pd
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from city_config import CityConfig
 from evaluate_comps_knn import compute_comps_metrics
@@ -47,6 +48,63 @@ from str_inference import (
 )
 
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+DEFAULT_ALLOWED_ORIGINS = (
+    "https://ntenbrink.com,https://www.ntenbrink.com,"
+    "https://10brink.github.io,http://localhost:4321,http://127.0.0.1:4321"
+)
+
+
+def _get_allowed_origins() -> set[str]:
+    raw = os.getenv("ALLOWED_ORIGINS", DEFAULT_ALLOWED_ORIGINS)
+    return {origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()}
+
+
+def _is_cors_path(path: str) -> bool:
+    return path == "/health" or path.startswith("/api/")
+
+
+def _resolve_cors_origin(origin: Optional[str]) -> Optional[str]:
+    if not origin:
+        return None
+    allowed = _get_allowed_origins()
+    normalized = origin.strip().rstrip("/")
+    if "*" in allowed:
+        return "*"
+    if normalized in allowed:
+        return normalized
+    return None
+
+
+@app.before_request
+def handle_cors_preflight():
+    if request.method == "OPTIONS" and _is_cors_path(request.path):
+        return Response(status=204)
+
+
+@app.after_request
+def add_cors_headers(response):
+    if _is_cors_path(request.path):
+        allow_origin = _resolve_cors_origin(request.headers.get("Origin"))
+        if allow_origin:
+            response.headers["Access-Control-Allow-Origin"] = allow_origin
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+            response.headers.add("Vary", "Origin")
+    return response
+
+
+@app.route("/health", methods=["GET"])
+def health():
+    """Lightweight health check endpoint for container and frontend status."""
+    return jsonify(
+        {
+            "status": "ok",
+            "cities": CityConfig.list_trained_cities(),
+            "str_cities": CityConfig.list_trained_str_cities(),
+        }
+    )
 
 # Cache for loaded models and data (loaded on first request for each city)
 _model_cache = {}
@@ -633,6 +691,23 @@ def api_str_events():
     )
 
 
+def _sanitize_json(value):
+    """Recursively replace NaN/Inf/pd.NA with None so JSON is strictly RFC 8259 valid."""
+    if isinstance(value, dict):
+        return {k: _sanitize_json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_json(v) for v in value]
+    if isinstance(value, float):
+        return None if (math.isnan(value) or math.isinf(value)) else value
+    if value is not None and not isinstance(value, (str, bytes, bool, int)):
+        try:
+            if pd.isna(value):
+                return None
+        except (TypeError, ValueError):
+            pass
+    return value
+
+
 @app.route("/api/str/predict", methods=["POST"])
 def api_str_predict():
     """Predict optimal STR nightly pricing, ADR quantiles, occupancy, and LTR comparison."""
@@ -698,21 +773,23 @@ def api_str_predict():
         )
 
         return jsonify(
-            {
-                "city": city_slug,
-                "city_name": city_config.display_name,
-                "state": city_config.state,
-                "neighborhood": neighborhood_name,
-                "coordinates": {"lat": round(lat, 4), "lon": round(lon, 4)},
-                "distance_from_center_mi": round(distance_from_center, 2),
-                "distance_from_campus_mi": round(distance_from_campus, 2),
-                "data_source": str_metadata.get("data_source", "unknown"),
-                "validation_metrics": str_metadata.get("validation_metrics", {}),
-                "check_in_night": forecast["check_in_night"],
-                "horizon_days": forecast["horizon_days"],
-                "summary": forecast["summary"],
-                "calendar": forecast["calendar"],
-            }
+            _sanitize_json(
+                {
+                    "city": city_slug,
+                    "city_name": city_config.display_name,
+                    "state": city_config.state,
+                    "neighborhood": neighborhood_name,
+                    "coordinates": {"lat": round(lat, 4), "lon": round(lon, 4)},
+                    "distance_from_center_mi": round(distance_from_center, 2),
+                    "distance_from_campus_mi": round(distance_from_campus, 2),
+                    "data_source": str_metadata.get("data_source", "unknown"),
+                    "validation_metrics": str_metadata.get("validation_metrics", {}),
+                    "check_in_night": forecast["check_in_night"],
+                    "horizon_days": forecast["horizon_days"],
+                    "summary": forecast["summary"],
+                    "calendar": forecast["calendar"],
+                }
+            )
         )
 
     except ValueError as exc:

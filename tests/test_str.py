@@ -12,6 +12,7 @@ Covers:
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from datetime import date
@@ -239,6 +240,38 @@ class TestSTRTrainedModelAndAPI(unittest.TestCase):
         self.assertIn("quantiles", data["check_in_night"])
         self.assertIn("ltr_monthly_baseline", data["summary"])
         self.assertEqual(data["check_in_night"]["event"]["category"], "football_rivalry")
+        # Strict RFC 8259 JSON check (no bare NaN / Infinity)
+        raw_text = resp.get_data(as_text=True)
+        self.assertNotIn("NaN", raw_text)
+        json.dumps(data, allow_nan=False)
+
+    def test_api_str_predict_no_event_window_emits_strict_json_nulls(self):
+        cfg = CityConfig("ann_arbor")
+        if not cfg.has_trained_str_model():
+            self.skipTest("Ann Arbor STR model not trained yet")
+
+        # Mid-January window where every day has no configured event (pandas None -> NaN regression test)
+        with patch.object(app_module, "geocode_address", return_value=(42.2684, -83.7384)):
+            resp = self.client.post(
+                "/api/str/predict",
+                json={
+                    "address": "832 Packard St, Ann Arbor, MI 48104",
+                    "beds": 2,
+                    "baths": 1.5,
+                    "sqft": 1000,
+                    "property_type": "Single Family",
+                    "check_in_date": "2027-01-10",
+                    "horizon_days": 30,
+                    "fetch_weather": False,
+                },
+            )
+        self.assertEqual(resp.status_code, 200)
+        raw_text = resp.get_data(as_text=True)
+        self.assertNotIn("NaN", raw_text)
+        parsed = json.loads(raw_text)
+        json.dumps(parsed, allow_nan=False)
+        self.assertIsNone(parsed["check_in_night"]["event"]["name"])
+        self.assertTrue(all(day["event"]["name"] is None for day in parsed["calendar"]))
 
     def test_api_str_predict_validation_errors(self):
         resp = self.client.post(

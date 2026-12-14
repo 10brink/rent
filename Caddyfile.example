@@ -1,0 +1,11 @@
+# Reverse proxy config for Caddy (automatic HTTPS via Let's Encrypt).
+# Replace rent.ntenbrink.com if using a different subdomain pointed at 45.55.239.62.
+
+rent.ntenbrink.com {
+    reverse_proxy 127.0.0.1:5001
+}
+
+# Optional: put Detroit Murals behind HTTPS on the same VPS too:
+# mural.ntenbrink.com {
+#     reverse_proxy 127.0.0.1:3000
+# }
