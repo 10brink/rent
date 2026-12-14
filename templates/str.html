@@ -67,6 +67,44 @@
             font-size: 15px;
             font-weight: 500;
         }
+        .mode-switch {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            width: fit-content;
+            max-width: 100%;
+            margin: 14px auto 0;
+            padding: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid rgba(15, 118, 110, 0.28);
+            box-shadow: 0 12px 32px rgba(12, 30, 32, 0.16);
+            backdrop-filter: blur(10px);
+        }
+        .mode-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 17px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: none;
+            color: var(--ink);
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .mode-tab:hover {
+            background: rgba(15, 118, 110, 0.12);
+            color: var(--accent-dark);
+        }
+        .mode-tab.active {
+            background: var(--accent);
+            color: #ffffff;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28);
+        }
         .card {
             background: var(--panel);
             padding: 28px 30px;
@@ -375,8 +413,12 @@
             <h1>STR Dynamic Pricing &amp; Occupancy</h1>
             <p class="subtitle">
                 CatBoost MultiQuantile ADR + Monotonic Occupancy RevPAN Optimizer &middot;
-                {% if city_names %}{{ city_names|join(' &middot; ') }}{% else %}Ann Arbor &amp; Michigan{% endif %}
+                {% if city_names %}{{ city_names|join(' · ') }}{% else %}Ann Arbor &amp; Michigan{% endif %}
             </p>
+            <nav class="mode-switch" aria-label="Rental mode">
+                <a class="mode-tab" href="/">&larr; Monthly Rent (LTR)</a>
+                <span class="mode-tab active">STR Nightly Pricing &amp; Occupancy</span>
+            </nav>
         </div>
 
         <div class="card">

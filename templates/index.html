@@ -46,8 +46,50 @@
             color: #14201f;
             text-align: center;
             font-size: clamp(2rem, 2.4vw + 1.6rem, 3rem);
-            margin: 0 0 20px;
+            margin: 0 0 14px;
             letter-spacing: 0.5px;
+        }
+        .mode-switch {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            width: fit-content;
+            max-width: 100%;
+            margin: 0 auto 22px;
+            padding: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid rgba(15, 118, 110, 0.28);
+            box-shadow: 0 12px 32px rgba(12, 30, 32, 0.18);
+            backdrop-filter: blur(10px);
+        }
+        .mode-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 9px 18px;
+            border-radius: 999px;
+            font-size: 14.5px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+        }
+        .mode-tab.active {
+            color: var(--ink);
+            background: rgba(15, 118, 110, 0.1);
+        }
+        .mode-tab.mode-cta {
+            background: var(--accent);
+            color: #ffffff;
+            font-weight: 700;
+            box-shadow: 0 4px 14px rgba(15, 118, 110, 0.32);
+        }
+        .mode-tab.mode-cta:hover {
+            background: var(--accent-dark);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(15, 118, 110, 0.4);
         }
         .page-wrap {
             max-width: 720px;
@@ -328,6 +370,10 @@
 <body>
     <div class="page-wrap">
     <h1>Rental Price Predictor{% if city_names %} — {{ city_names|join(' + ') }}{% endif %}</h1>
+        <nav class="mode-switch" aria-label="Rental mode">
+            <span class="mode-tab active">Monthly Rent (LTR)</span>
+            <a class="mode-tab mode-cta" href="/str">STR Nightly Pricing &amp; Occupancy &rarr;</a>
+        </nav>
 
         <div class="form-container">
         <form id="prediction-form">

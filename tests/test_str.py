@@ -204,6 +204,7 @@ class TestSTRTrainedModelAndAPI(unittest.TestCase):
         resp_page = self.client.get("/str")
         self.assertEqual(resp_page.status_code, 200)
         self.assertIn(b"STR Dynamic Pricing", resp_page.data)
+        self.assertNotIn(b"&amp;middot;", resp_page.data)
 
         resp_ev = self.client.get("/api/str/events?city=ann_arbor&from_date=2026-01-01")
         self.assertEqual(resp_ev.status_code, 200)
