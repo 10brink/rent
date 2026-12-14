@@ -295,6 +295,40 @@ class TestInferenceAndValidation(unittest.TestCase):
                 self.assertEqual(c2, c1)
                 self.assertEqual(mock_open.call_count, 1)
 
+    def test_geocode_address_appends_mi_and_falls_back_to_census(self):
+        from inference import normalize_address
+
+        clear_geocode_cache()
+        variants = normalize_address("3249 may apple ct, ann arbor")
+        self.assertIn("3249 may apple ct, ann arbor, MI", variants)
+
+        def fake_urlopen(req, timeout=8):
+            url = req.full_url
+            resp = MagicMock()
+            resp.__enter__.return_value = resp
+            if "nominatim.openstreetmap.org" in url:
+                resp.read.return_value = b"[]"
+            else:
+                resp.read.return_value = json.dumps(
+                    {
+                        "result": {
+                            "addressMatches": [
+                                {
+                                    "matchedAddress": "3249 MAY APPLE CT, ANN ARBOR, MI, 48103",
+                                    "coordinates": {"x": -83.7748094, "y": 42.2394043},
+                                }
+                            ]
+                        }
+                    }
+                ).encode()
+            return resp
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            with patch("inference._wait_for_nominatim_slot"):
+                lat, lon = geocode_address("3249 may apple ct, ann arbor")
+                self.assertAlmostEqual(lat, 42.2394043, places=5)
+                self.assertAlmostEqual(lon, -83.7748094, places=5)
+
 
 class TestModelsAndFlaskAPI(unittest.TestCase):
     @classmethod

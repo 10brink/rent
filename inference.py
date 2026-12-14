@@ -205,12 +205,22 @@ def find_nearest_cluster(lat: float, lon: float, centroids: dict) -> int:
 
 def normalize_address(address: str) -> List[str]:
     """Generate address variations to improve geocoding match rate."""
-    variations = [address.strip()]
+    raw_clean = re.sub(r"\s+", " ", address).strip()
+    variations: List[str] = [raw_clean]
 
     def add_variation(value: str) -> None:
-        cleaned = re.sub(r"\s+", " ", value).strip()
+        cleaned = re.sub(r"\s+", " ", value).strip().rstrip(",")
         if cleaned and cleaned not in variations:
             variations.append(cleaned)
+
+    # If the user omitted the state and ZIP (e.g. "3249 may apple ct, ann arbor"),
+    # add a ", MI" variant early since this app serves Michigan cities.
+    has_state_or_zip = bool(
+        re.search(r"\b(MI|Michigan|OH|Ohio|IN|Indiana)\b", raw_clean, flags=re.IGNORECASE)
+        or re.search(r"\b\d{5}(-\d{4})?\b", raw_clean)
+    )
+    if not has_state_or_zip and raw_clean:
+        add_variation(f"{raw_clean}, MI")
 
     abbreviations = {
         r"\bSt\b\.?": "Street",
@@ -234,7 +244,7 @@ def normalize_address(address: str) -> List[str]:
         r"\bIN\b": "Indiana",
     }
 
-    stripped = re.sub(r"[.,]", "", address).strip()
+    stripped = re.sub(r"[.,]", "", raw_clean).strip()
     tokens = re.split(r"\s+", stripped)
     suffixes = {
         "st", "street", "rd", "road", "ave", "avenue", "blvd", "boulevard",
@@ -245,15 +255,20 @@ def normalize_address(address: str) -> List[str]:
         if token.lower() in suffixes and idx >= 3:
             merged = tokens[:]
             merged[idx - 2 : idx] = ["".join(tokens[idx - 2 : idx])]
-            add_variation(" ".join(merged))
+            merged_str = " ".join(merged)
+            add_variation(merged_str)
+            if not has_state_or_zip:
+                add_variation(f"{merged_str}, MI")
             break
 
-    expanded = address
+    expanded = raw_clean
     for abbrev, full in abbreviations.items():
         expanded = re.sub(abbrev, full, expanded, flags=re.IGNORECASE)
     add_variation(expanded)
+    if not has_state_or_zip:
+        add_variation(f"{expanded}, MI")
 
-    state_expanded = address
+    state_expanded = raw_clean
     for abbrev, full in state_abbrevs.items():
         state_expanded = re.sub(abbrev, full, state_expanded, flags=re.IGNORECASE)
     add_variation(state_expanded)
@@ -263,7 +278,7 @@ def normalize_address(address: str) -> List[str]:
         both_expanded = re.sub(abbrev, full, both_expanded, flags=re.IGNORECASE)
     add_variation(both_expanded)
 
-    no_zip = re.sub(r"\b\d{5}(-\d{4})?\b", "", address).strip().rstrip(",")
+    no_zip = re.sub(r"\b\d{5}(-\d{4})?\b", "", raw_clean).strip().rstrip(",")
     add_variation(no_zip)
 
     comma_pattern = (
@@ -285,12 +300,12 @@ def normalize_address(address: str) -> List[str]:
         )
         add_variation(with_state_comma)
 
-    add_variation(re.sub(r"[.,]", "", address))
+    add_variation(re.sub(r"[.,]", "", raw_clean))
 
     no_suffix = re.sub(
         r"\b(St|Street|Rd|Road|Ave|Avenue|Blvd|Boulevard|Dr|Drive|Ln|Lane|Ct|Court|Pl|Place|Cir|Circle)\b\.?",
         "",
-        address,
+        raw_clean,
         flags=re.IGNORECASE,
     )
     add_variation(no_suffix)
@@ -315,9 +330,47 @@ def _wait_for_nominatim_slot() -> None:
         _LAST_NOMINATIM_REQUEST = time.monotonic()
 
 
-def geocode_address(address: str, use_cache: bool = True, max_attempts: int = 5) -> Tuple[float, float]:
+def _cache_geocode_result(cache_key: str, coords: Tuple[float, float]) -> None:
+    with _GEOCODE_LOCK:
+        if len(_GEOCODE_CACHE) >= _GEOCODE_CACHE_MAX_SIZE:
+            _GEOCODE_CACHE.pop(next(iter(_GEOCODE_CACHE)))
+        _GEOCODE_CACHE[cache_key] = coords
+
+
+def _geocode_via_census(address: str) -> Optional[Tuple[float, float]]:
     """
-    Convert an address to (lat, lon) via Nominatim with caching and rate limiting.
+    Fallback geocoder using the free US Census Bureau TIGER/Line Geocoder.
+    Covers newer residential subdivisions and cul-de-sacs missing from OpenStreetMap.
+    """
+    params = urllib.parse.urlencode(
+        {
+            "address": address,
+            "benchmark": "Public_AR_Current",
+            "format": "json",
+        }
+    )
+    url = f"https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?{params}"
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "MichiganRentalPricePredictor/1.1"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as response:
+            payload = json.loads(response.read().decode())
+        matches = (payload.get("result") or {}).get("addressMatches") or []
+        if matches:
+            coords = matches[0].get("coordinates") or {}
+            if "y" in coords and "x" in coords:
+                return float(coords["y"]), float(coords["x"])
+    except Exception:
+        return None
+    return None
+
+
+def geocode_address(address: str, use_cache: bool = True, max_attempts: int = 4) -> Tuple[float, float]:
+    """
+    Convert an address to (lat, lon) via Nominatim with US Census Geocoder fallback,
+    caching, and polite rate limiting.
 
     Raises ValueError if the address cannot be geocoded.
     """
@@ -327,9 +380,10 @@ def geocode_address(address: str, use_cache: bool = True, max_attempts: int = 5)
             if cache_key in _GEOCODE_CACHE:
                 return _GEOCODE_CACHE[cache_key]
 
-    variations = normalize_address(address)[:max_attempts]
+    variations = normalize_address(address)
 
-    for addr in variations:
+    # 1. Try Nominatim (OSM) on top variations
+    for addr in variations[:max_attempts]:
         _wait_for_nominatim_slot()
         encoded_address = urllib.parse.quote(addr)
         url = f"https://nominatim.openstreetmap.org/search?q={encoded_address}&format=json&limit=1"
@@ -338,19 +392,31 @@ def geocode_address(address: str, use_cache: bool = True, max_attempts: int = 5)
             headers={"User-Agent": "MichiganRentalPricePredictor/1.1"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=10) as response:
+            with urllib.request.urlopen(req, timeout=8) as response:
                 data = json.loads(response.read().decode())
             if data:
                 coords = (float(data[0]["lat"]), float(data[0]["lon"]))
                 if use_cache:
-                    with _GEOCODE_LOCK:
-                        if len(_GEOCODE_CACHE) >= _GEOCODE_CACHE_MAX_SIZE:
-                            # Evict oldest inserted item
-                            _GEOCODE_CACHE.pop(next(iter(_GEOCODE_CACHE)))
-                        _GEOCODE_CACHE[cache_key] = coords
+                    _cache_geocode_result(cache_key, coords)
                 return coords
         except Exception:
             continue
+
+    # 2. Fallback to US Census Bureau Geocoder (prioritizing variants with state/ZIP)
+    census_candidates = sorted(
+        variations[:6],
+        key=lambda v: (
+            0
+            if re.search(r"\b(MI|Michigan|OH|Ohio|IN|Indiana)\b|\b\d{5}\b", v, flags=re.IGNORECASE)
+            else 1
+        ),
+    )
+    for addr in census_candidates[:3]:
+        coords = _geocode_via_census(addr)
+        if coords is not None:
+            if use_cache:
+                _cache_geocode_result(cache_key, coords)
+            return coords
 
     raise ValueError(f"Could not geocode address: {address}")
 
