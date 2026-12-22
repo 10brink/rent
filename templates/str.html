@@ -383,6 +383,74 @@
         .day-cell.tier-2 .day-tag { color: #92400e; }
         .day-cell.tier-1 .day-tag { color: #0f766e; }
 
+        .annual-bars {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 6px;
+            align-items: end;
+            height: 112px;
+            margin-top: 12px;
+            padding-top: 8px;
+        }
+        .annual-bar-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100%;
+            justify-content: flex-end;
+            gap: 3px;
+        }
+        .annual-bar-val {
+            font-size: 9.5px;
+            color: #475569;
+            font-weight: 600;
+        }
+        .annual-bar-fill {
+            width: 100%;
+            border-radius: 5px 5px 2px 2px;
+            background: linear-gradient(180deg, #0f766e, #14b8a6);
+            min-height: 6px;
+        }
+        .annual-bar-lbl {
+            font-size: 10.5px;
+            color: #334155;
+            font-weight: 700;
+        }
+        .comps-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .comp-card {
+            background: rgba(255, 255, 255, 0.96);
+            border: 1px solid rgba(15, 118, 110, 0.18);
+            border-radius: 12px;
+            padding: 12px 14px;
+            font-size: 13px;
+        }
+        .comp-title {
+            font-weight: 700;
+            color: #133835;
+            text-decoration: none;
+            display: block;
+            margin-bottom: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .comp-title:hover { color: var(--accent); text-decoration: underline; }
+        .comp-meta { font-size: 12px; color: #546966; margin-bottom: 6px; }
+        .comp-stats {
+            display: flex;
+            justify-content: space-between;
+            gap: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed rgba(31, 42, 42, 0.12);
+            font-size: 12px;
+        }
+        .comp-stats strong { color: #0f4c46; display: block; font-size: 13.5px; }
+
         .error-box {
             padding: 16px;
             border-radius: 12px;
@@ -601,9 +669,11 @@
             const s = data.summary;
             const vm = data.validation_metrics || {};
 
-            const sourceLabel = data.data_source === 'external_csv'
-                ? 'Trained on imported market STR CSV'
-                : 'Calibrated Michigan STR panel (anchored to RentCast LTR listings, MI events & weather)';
+            const sourceLabel = data.data_source === 'airroi_api'
+                ? 'Real AirROI market data (observed Airbnb nightly rates, calendars & TTM comps)'
+                : (data.data_source === 'external_csv'
+                    ? 'Trained on imported market STR CSV'
+                    : 'Calibrated Michigan STR panel (synthetic prior — swap in AirROI/CSV for real data)');
 
             const evTier = n.event ? n.event.tier : 0;
             const eventBadge = n.event && n.event.name
@@ -616,8 +686,57 @@
 
             const locBadge = `<span class="badge">${escapeHtml(data.city_name)} &middot; ${escapeHtml(data.neighborhood)} (${escapeHtml(data.distance_from_campus_mi)} mi to campus)</span>`;
 
-            const netDeltaClass = s.str_vs_ltr_net_delta >= 0 ? 'delta-pos' : 'delta-neg';
-            const netSign = s.str_vs_ltr_net_delta >= 0 ? '+' : '-';
+            const ann = data.annualized || null;
+            const annNetDelta = ann ? ann.annual_net_delta_vs_ltr : s.str_vs_ltr_net_delta * 12;
+            const netDeltaClass = annNetDelta >= 0 ? 'delta-pos' : 'delta-neg';
+            const netSign = annNetDelta >= 0 ? '+' : '-';
+
+            let annualChartHtml = '';
+            if (ann && Array.isArray(ann.monthly_breakdown) && ann.monthly_breakdown.length > 0) {
+                const maxRev = Math.max(...ann.monthly_breakdown.map(m => m.projected_gross), 1);
+                annualChartHtml = `
+                    <div class="annual-bars" title="Projected gross STR revenue by month across full 12-month cycle">
+                        ${ann.monthly_breakdown.slice(0, 12).map(m => {
+                            const hPct = Math.max(8, Math.round((m.projected_gross / maxRev) * 76));
+                            return `
+                                <div class="annual-bar-col" title="${escapeHtml(m.month)}: $${Number(m.projected_gross).toLocaleString()} gross ($${m.avg_adr}/nt avg, ${m.avg_occupancy_pct}% occ)">
+                                    <span class="annual-bar-val">$${(m.projected_gross / 1000).toFixed(1)}k</span>
+                                    <div class="annual-bar-fill" style="height:${hPct}px;"></div>
+                                    <span class="annual-bar-lbl">${escapeHtml(m.label)}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `;
+            }
+
+            let strCompsHtml = '';
+            if (Array.isArray(data.comparable_str_listings) && data.comparable_str_listings.length > 0) {
+                strCompsHtml = `
+                    <div class="subpanel" style="margin-bottom:18px;">
+                        <h3>Real Nearby Ann Arbor Airbnb Comps <span style="font-weight:400;font-size:12.5px;color:#546966;">(trailing 12-month realized AirROI performance)</span></h3>
+                        <div class="comps-grid">
+                            ${data.comparable_str_listings.map(c => `
+                                <div class="comp-card">
+                                    ${c.url
+                                        ? `<a class="comp-title" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.listing_name)}</a>`
+                                        : `<span class="comp-title">${escapeHtml(c.listing_name)}</span>`
+                                    }
+                                    <div class="comp-meta">
+                                        ${escapeHtml(c.beds)}bd / ${escapeHtml(c.baths)}ba &middot; ${escapeHtml(c.property_type)} &middot; ${escapeHtml(c.distance_mi)} mi away
+                                        ${c.rating > 0 ? ` &middot; &#9733; ${escapeHtml(c.rating)} (${escapeHtml(c.num_reviews)})` : ''}
+                                    </div>
+                                    <div class="comp-stats">
+                                        <div><strong>$${Number(c.ttm_avg_rate).toLocaleString()}/nt</strong>TTM ADR</div>
+                                        <div><strong>${escapeHtml(c.ttm_occupancy_pct)}%</strong>Adj. Occ</div>
+                                        <div><strong>$${Number(c.ttm_revenue).toLocaleString()}</strong>TTM Rev</div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
 
             const calHtml = (data.calendar || []).map((day) => {
                 const tier = day.event ? day.event.tier : 0;
@@ -678,30 +797,44 @@
                         ${buildElasticitySvg(n.elasticity_curve, n.optimal_price)}
                     </div>
                     <div class="subpanel">
-                        <h3>30-Day STR vs. Static Monthly Rent (LTR)</h3>
-                        <p class="subpanel-note">Anchored to our city CatBoost LTR model for this exact address &amp; unit profile.</p>
+                        <h3>12-Month Annualized STR vs. Long-Term Rent (LTR)</h3>
+                        <p class="subpanel-note">Full 365-day seasonal projection (winter trough through fall football) vs. 12-month LTR baseline.</p>
+                        ${ann ? `
+                        <div class="compare-row">
+                            <span>Annualized STR Gross (${ann.expected_booked_nights_yr} nights @ $${ann.avg_annual_adr} avg)</span>
+                            <strong>$${Number(ann.annual_gross_revenue).toLocaleString()}/yr</strong>
+                        </div>
+                        <div class="compare-row">
+                            <span>Annualized STR Net (after turnover + ~15% ops)</span>
+                            <strong>$${Number(ann.annual_net_revenue).toLocaleString()}/yr ($${Number(ann.avg_monthly_str_net).toLocaleString()}/mo)</strong>
+                        </div>
+                        <div class="compare-row">
+                            <span>Annualized Long-Term Rent (LTR Model)</span>
+                            <strong>$${Number(ann.annual_ltr_baseline).toLocaleString()}/yr ($${Number(s.ltr_monthly_baseline).toLocaleString()}/mo)</strong>
+                        </div>
+                        <div class="compare-row">
+                            <span>Annual Net STR vs. LTR Delta</span>
+                            <span class="${netDeltaClass}">${netSign}$${Math.abs(Number(ann.annual_net_delta_vs_ltr)).toLocaleString()}/yr</span>
+                        </div>
+                        <div class="compare-row">
+                            <span>Selected ${data.horizon_days}-Day Window Peak</span>
+                            <strong>$${Number(s.peak_night.optimal_price).toLocaleString()} (${escapeHtml(s.peak_night.date)}${s.peak_night.event_name ? ' &middot; ' + escapeHtml(s.peak_night.event_name) : ''})</strong>
+                        </div>
+                        ${annualChartHtml}
+                        ` : `
                         <div class="compare-row">
                             <span>Projected 30d STR Gross Revenue</span>
                             <strong>$${Number(s.projected_30d_gross_revenue).toLocaleString()}/mo</strong>
                         </div>
                         <div class="compare-row">
-                            <span>Projected 30d STR Net (after turnover + ~15% ops)</span>
-                            <strong>$${Number(s.projected_30d_net_revenue).toLocaleString()}/mo</strong>
-                        </div>
-                        <div class="compare-row">
                             <span>Static Long-Term Rent Baseline (LTR Model)</span>
                             <strong>$${Number(s.ltr_monthly_baseline).toLocaleString()}/mo</strong>
                         </div>
-                        <div class="compare-row">
-                            <span>Net STR vs. LTR Monthly Delta</span>
-                            <span class="${netDeltaClass}">${netSign}$${Math.abs(Number(s.str_vs_ltr_net_delta)).toLocaleString()}/mo</span>
-                        </div>
-                        <div class="compare-row">
-                            <span>Peak Night in Window</span>
-                            <strong>$${Number(s.peak_night.optimal_price).toLocaleString()} (${escapeHtml(s.peak_night.date)}${s.peak_night.event_name ? ' &middot; ' + escapeHtml(s.peak_night.event_name) : ''})</strong>
-                        </div>
+                        `}
                     </div>
                 </div>
+
+                ${strCompsHtml}
 
                 <div class="subpanel">
                     <h3>${data.horizon_days}-Night Dynamic Pricing Calendar <span style="font-weight:400;font-size:12.5px;color:#546966;">(click any date to jump &amp; view its elasticity curve)</span></h3>

@@ -2,14 +2,15 @@
   "city": "ann_arbor",
   "city_display_name": "Ann Arbor",
   "city_state": "MI",
-  "training_date": "20261126",
-  "data_source": "calibrated_synthetic",
+  "training_date": "20261222",
+  "data_source": "airroi_api",
   "ingest_metadata": {
-    "data_source": "calibrated_synthetic",
-    "raw_snapshot": "/Users/nicktenbrink/Documents/programming/rent/data/ann_arbor/str/raw/str_raw_synthetic_20261126.csv",
-    "n_listings": 90,
-    "n_rows": 33896,
-    "weather_mode": "calibrated_mi_weather"
+    "data_source": "airroi_api",
+    "raw_snapshot": "/Users/nicktenbrink/Documents/programming/rent/data/ann_arbor/str/raw/str_raw_airroi_20261222.csv",
+    "history_snapshot": "/Users/nicktenbrink/Documents/programming/rent/data/ann_arbor/str/raw/airroi_history_20261222.csv",
+    "n_listings": 89,
+    "n_rows": 30407,
+    "n_history_months_rows": 2154
   },
   "adr_model_type": "CatBoostRegressor(MultiQuantile)",
   "occ_model_type": "CatBoostClassifier(Logloss+MonotonePrice)",
@@ -19,6 +20,10 @@
     0.9
   ],
   "target_transform": "log1p",
+  "cqr_log_adjustments": {
+    "p10_delta_log": 0.3219,
+    "p90_delta_log": 0.3219
+  },
   "adr_feature_names": [
     "Beds",
     "Baths",
@@ -108,42 +113,43 @@
     "Price_To_Market_Ratio",
     "Log_Price_Ratio"
   ],
-  "n_rows": 33896,
+  "n_rows": 54983,
+  "n_occ_rows": 28538,
   "n_listings": 90,
   "date_range": {
-    "start": "2024-03-01",
-    "end": "2026-11-30",
-    "temporal_holdout_cutoff": "2026-05-14"
+    "start": "2024-07-01",
+    "end": "2027-11-30",
+    "temporal_holdout_cutoff": "2026-11-27"
   },
   "validation_metrics": {
-    "split_strategy": "temporal_80_20_holdout + listing_grouped_oof_p50",
-    "adr_p50_rmse": 93.41,
-    "adr_p50_mae": 53.69,
-    "adr_p50_mape_pct": 20.8,
-    "pinball_loss_p10": 10.16,
-    "pinball_loss_p50": 26.85,
-    "pinball_loss_p90": 14.2,
-    "empirical_coverage_p10": 0.116,
-    "empirical_coverage_p50": 0.494,
-    "empirical_coverage_p90": 0.885,
-    "interval_80_coverage": 0.769,
-    "occ_roc_auc": 0.774,
-    "occ_brier_score": 0.1875,
-    "occ_log_loss": 0.5568,
-    "holdout_base_occupancy_rate": 0.602,
+    "split_strategy": "listing_grouped_80_20_unseen_properties + oof_p50",
+    "adr_p50_rmse": 215.42,
+    "adr_p50_mae": 89.86,
+    "adr_p50_mape_pct": 25.83,
+    "pinball_loss_p10": 16.79,
+    "pinball_loss_p50": 44.93,
+    "pinball_loss_p90": 35.08,
+    "empirical_coverage_p10": 0.013,
+    "empirical_coverage_p50": 0.42,
+    "empirical_coverage_p90": 0.957,
+    "interval_80_coverage": 0.944,
+    "occ_roc_auc": 0.757,
+    "occ_brier_score": 0.2058,
+    "occ_log_loss": 0.6005,
+    "holdout_base_occupancy_rate": 0.531,
     "monotonicity_verified": true,
-    "simulated_revpan_lift_vs_p50_pct": 15.17
+    "simulated_revpan_lift_vs_p50_pct": 10.55
   },
   "top_adr_feature_importances": {
-    "LTR_Monthly_Baseline": 24.02,
-    "LTR_Daily_Equiv": 20.34,
-    "Event_Tier": 8.72,
-    "Event_x_Lead_Time": 8.61,
-    "Event_Proximity_Intensity": 5.72,
-    "Is_Weekend": 4.93,
-    "Property Type": 2.88,
-    "Temp_Max_F": 2.41,
-    "Day_Of_Year_Cos": 2.02,
-    "DOW_Sin": 1.98
+    "Baths": 16.45,
+    "LTR_Daily_Equiv": 13.5,
+    "LTR_Monthly_Baseline": 12.27,
+    "Latitude": 10.14,
+    "Longitude": 6.59,
+    "Distance_To_Campus": 6.15,
+    "Temp_Max_F": 6.13,
+    "Beds": 4.0,
+    "Distance_To_Center": 2.6,
+    "Day_Of_Year_Sin": 2.56
   }
 }

@@ -224,6 +224,51 @@
                 around the predicted rent (falling back to ±RMSE for legacy models). This is a
                 statistical estimate based on past listings, not a guarantee for any individual property.
             </p>
+
+            {% if str_cities %}
+            <div class="section-title">Short-Term Rental (STR) Dynamic Pricing &amp; Occupancy</div>
+            <p class="lead">
+                The <a href="/str" style="color:var(--accent);font-weight:600;">STR engine</a> pairs a
+                <strong>CatBoost MultiQuantile</strong> model (P10 / P50 / P90 nightly ADR on <code>log1p(rate)</code>)
+                with a <strong>monotonic CatBoost occupancy classifier</strong> (constrained strictly non-increasing in
+                <code>Price / Market_P50</code>) to search for the expected RevPAN-maximizing nightly rate. Features
+                combine property attributes, the LTR monthly baseline, cyclical seasonality, lead time, Open-Meteo
+                weather, and spatial proximity to Michigan events (U-M/MSU football, Commencement, Art Fair, Move-In).
+            </p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>City</th>
+                        <th>Data Source</th>
+                        <th>Listings / Nights</th>
+                        <th>ADR P50 MAPE (MAE)</th>
+                        <th>80% Quantile Cov.</th>
+                        <th>Occ ROC-AUC</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sc in str_cities %}
+                    <tr>
+                        <td>{{ sc.name }}, {{ sc.state }}</td>
+                        <td><strong>{{ sc.source_badge }}</strong></td>
+                        <td>{{ sc.n_listings }} / {{ "{:,}".format(sc.n_rows) if sc.n_rows else 'n/a' }}</td>
+                        <td class="error-tag">
+                            {{ sc.p50_mape }}%{% if sc.p50_mae %} (${{ "{:,.0f}".format(sc.p50_mae) }}){% endif %}
+                        </td>
+                        <td>{{ sc.band_80_pct }}%</td>
+                        <td>{{ sc.occ_auc }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p class="lead" style="margin-top:12px;font-size:14px;">
+                <strong>Known Limitations:</strong> Real-data STR markets use observed AirROI listing calendars and
+                trailing-12-month realized performance; cities marked <em>Calibrated Synthetic</em> are fallback priors
+                anchored to RentCast LTR listings until real AirROI/CSV snapshots are ingested. Nightly RevPAN
+                optimization evaluates each date independently (it does not yet optimize multi-night minimum stays or
+                orphan-gap packing), and owners should verify local municipal STR zoning/ordinance eligibility.
+            </p>
+            {% endif %}
         </div>
 
         <div class="footer-link">

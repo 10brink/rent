@@ -61,10 +61,16 @@
         {"name": "U-M Football vs Michigan State", "start_date": "2026-11-07", "end_date": "2026-11-07", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
         {"name": "U-M Winter Commencement", "start_date": "2026-12-19", "end_date": "2026-12-20", "tier": 2, "category": "graduation", "venue": "crisler_center", "eve_nights": 1},
 
+        {"name": "Ann Arbor Film Festival", "start_date": "2027-03-23", "end_date": "2027-03-28", "tier": 1, "category": "festival", "venue": "downtown_state", "eve_nights": 0},
+        {"name": "Hash Bash", "start_date": "2027-04-03", "end_date": "2027-04-03", "tier": 1, "category": "festival", "venue": "central_campus", "eve_nights": 1},
         {"name": "U-M Spring Commencement", "start_date": "2027-04-30", "end_date": "2027-05-02", "tier": 3, "category": "graduation", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "Ann Arbor Summer Festival", "start_date": "2027-06-11", "end_date": "2027-06-27", "tier": 1, "category": "festival", "venue": "central_campus", "eve_nights": 0},
         {"name": "Ann Arbor Art Fair", "start_date": "2027-07-15", "end_date": "2027-07-17", "tier": 2, "category": "art_fair", "venue": "downtown_state", "eve_nights": 1},
         {"name": "U-M Fall Move-In", "start_date": "2027-08-25", "end_date": "2027-08-29", "tier": 2, "category": "move_in", "venue": "central_campus", "eve_nights": 1},
-        {"name": "U-M Football vs Ohio State (The Game)", "start_date": "2027-11-27", "end_date": "2027-11-27", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1}
+        {"name": "U-M Football vs Buffalo", "start_date": "2027-08-28", "end_date": "2027-08-28", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Eastern Michigan", "start_date": "2027-09-11", "end_date": "2027-09-11", "tier": 2, "category": "football_home", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Football vs Ohio State (The Game)", "start_date": "2027-11-27", "end_date": "2027-11-27", "tier": 3, "category": "football_rivalry", "venue": "michigan_stadium", "eve_nights": 1},
+        {"name": "U-M Winter Commencement", "start_date": "2027-12-18", "end_date": "2027-12-19", "tier": 2, "category": "graduation", "venue": "crisler_center", "eve_nights": 1}
       ]
     },
     "ypsilanti": {

@@ -673,16 +673,27 @@ def predict_adr_quantiles(
     adr_model: CatBoostRegressor,
     feature_df: pd.DataFrame,
     metadata: Optional[dict] = None,
+    apply_cqr: bool = True,
 ) -> np.ndarray:
     """
     Predict (p10, p50, p90) nightly ADR in USD for each row of `feature_df`.
-    Enforces non-crossing quantiles via row-wise sort and expm1 inverse transform.
+    Applies optional Conformalized Quantile Regression (CQR) log-space calibration
+    offsets (when fitted on unseen-listing OOF residuals) and enforces non-crossing quantiles.
     """
     cols = (metadata or {}).get("adr_feature_names") or STR_ADR_FEATURE_COLS
     X = feature_df[cols].copy()
     raw_preds = np.asarray(adr_model.predict(X), dtype=float)
     if raw_preds.ndim == 1:
         raw_preds = raw_preds[:, None]
+
+    if apply_cqr and metadata and raw_preds.shape[1] == 3:
+        cqr = metadata.get("cqr_log_adjustments") or {}
+        lo_adj = float(cqr.get("p10_delta_log", 0.0) or 0.0)
+        hi_adj = float(cqr.get("p90_delta_log", 0.0) or 0.0)
+        if lo_adj != 0.0 or hi_adj != 0.0:
+            raw_preds = raw_preds.copy()
+            raw_preds[:, 0] -= lo_adj
+            raw_preds[:, 2] += hi_adj
 
     if not metadata or metadata.get("target_transform", "log1p") == "log1p":
         prices = np.expm1(np.clip(raw_preds, 0.0, 10.0))
@@ -930,3 +941,181 @@ def predict_str_horizon(
             {k: v for k, v in n.items() if k != "elasticity_curve"} for n in nights
         ],
     }
+
+
+def predict_str_annualized(
+    city_config: CityConfig,
+    adr_model: CatBoostRegressor,
+    occ_model: CatBoostClassifier,
+    str_metadata: dict,
+    lat: float,
+    lon: float,
+    beds: int,
+    baths: float,
+    sqft: int,
+    property_type: str,
+    cluster_id: int,
+    ltr_monthly_baseline: float,
+    start_date: Optional[date] = None,
+    marginal_cost_per_booked_night: float = 18.0,
+) -> Dict[str, Any]:
+    """
+    Compute a full 12-month (365-day) annualized STR vs. LTR projection using
+    climatology weather + full Michigan event calendar across all 12 months,
+    eliminating single-month seasonal extrapolation bias.
+    """
+    base = start_date or date.today()
+    # Start on the 1st of the check-in month and cover 12 exact full calendar months
+    anchor = date(base.year, base.month, 1)
+    end_exclusive = date(anchor.year + 1, anchor.month, 1)
+    total_days = (end_exclusive - anchor).days
+
+    rows = []
+    dates: List[date] = []
+    # Use a representative booking lead time of 30 days across the annual cycle
+    for offset in range(total_days):
+        d = anchor + timedelta(days=offset)
+        dates.append(d)
+        rows.append(
+            {
+                "stay_date": d.isoformat(),
+                "lead_time_days": 30,
+                "Beds": beds,
+                "Baths": baths,
+                "SqFt": sqft,
+                "Property Type": property_type,
+                "Cluster_ID": str(cluster_id),
+                "Latitude": lat,
+                "Longitude": lon,
+                "LTR_Monthly_Baseline": float(ltr_monthly_baseline),
+            }
+        )
+
+    raw_df = pd.DataFrame(rows)
+    weather_by_date = {d: climatology_weather_for_date(d, lat=city_config.center_lat) for d in dates}
+    feat_df = build_str_feature_frame(
+        raw_df,
+        city_config=city_config,
+        weather_by_date=weather_by_date,
+        allow_weather_network=False,
+    )
+
+    # Fast 15-point grid over 365 days (~5,475 rows in one vectorized CatBoost call, ~40ms)
+    nights = optimize_nightly_prices_batch(
+        adr_model=adr_model,
+        occ_model=occ_model,
+        feature_df=feat_df,
+        metadata=str_metadata,
+        marginal_cost_per_booked_night=marginal_cost_per_booked_night,
+        n_grid=15,
+    )
+
+    annual_gross = float(sum(n["expected_revpan"] for n in nights))
+    annual_net_after_marginal = float(sum(n["expected_net_revpan"] for n in nights))
+    # ~15% operating overhead (platform fee ~3% + utilities/supplies/maintenance ~12%)
+    annual_net = annual_net_after_marginal * 0.85
+    annual_ltr = float(ltr_monthly_baseline) * 12.0
+    avg_adr = float(np.mean([n["optimal_price"] for n in nights]))
+    avg_occ = float(np.mean([n["optimal_occupancy_prob"] for n in nights]))
+    booked_nights = avg_occ * 365.0
+
+    # Group by calendar month (ordered chronologically starting from anchor month)
+    month_buckets: Dict[str, List[dict]] = {}
+    for n in nights:
+        ym = n["date"][:7]
+        month_buckets.setdefault(ym, []).append(n)
+
+    monthly_breakdown = []
+    for ym, items in month_buckets.items():
+        d_first = date.fromisoformat(items[0]["date"])
+        m_gross = float(sum(x["expected_revpan"] for x in items))
+        m_net = float(sum(x["expected_net_revpan"] for x in items)) * 0.85
+        monthly_breakdown.append(
+            {
+                "month": ym,
+                "label": d_first.strftime("%b"),
+                "days": len(items),
+                "avg_adr": round(float(np.mean([x["optimal_price"] for x in items]))),
+                "avg_occupancy_pct": round(float(np.mean([x["optimal_occupancy_prob"] for x in items])) * 100.0, 1),
+                "projected_gross": round(m_gross),
+                "projected_net": round(m_net),
+            }
+        )
+
+    return {
+        "annual_gross_revenue": round(annual_gross),
+        "annual_net_revenue": round(annual_net),
+        "annual_ltr_baseline": round(annual_ltr),
+        "annual_net_delta_vs_ltr": round(annual_net - annual_ltr),
+        "annual_gross_delta_vs_ltr": round(annual_gross - annual_ltr),
+        "avg_monthly_str_gross": round(annual_gross / 12.0),
+        "avg_monthly_str_net": round(annual_net / 12.0),
+        "avg_annual_adr": round(avg_adr),
+        "avg_annual_occupancy_pct": round(avg_occ * 100.0, 1),
+        "expected_booked_nights_yr": round(booked_nights),
+        "monthly_breakdown": monthly_breakdown,
+    }
+
+
+def find_str_comparable_properties(
+    lat: float,
+    lon: float,
+    beds: float,
+    baths: float,
+    property_type: str,
+    comps_df: pd.DataFrame,
+    n_comps: int = 5,
+) -> List[Dict[str, Any]]:
+    """
+    Find the N most comparable real STR listings from AirROI listing comps
+    scored on bedroom count, bathroom count, property type match, and geographic proximity.
+    """
+    if comps_df is None or comps_df.empty:
+        return []
+
+    df = comps_df.copy()
+    if "TTM_Avg_Rate" in df.columns:
+        df = df[pd.to_numeric(df["TTM_Avg_Rate"], errors="coerce") > 0].copy()
+    if df.empty:
+        return []
+
+    target_type = normalize_property_type(property_type) or property_type
+    geo_dist = haversine_distance_vec(
+        lat,
+        lon,
+        pd.to_numeric(df["Latitude"], errors="coerce").to_numpy(dtype=float),
+        pd.to_numeric(df["Longitude"], errors="coerce").to_numpy(dtype=float),
+    )
+    beds_diff = np.abs(pd.to_numeric(df["Beds"], errors="coerce").fillna(1.0).to_numpy(dtype=float) - float(beds)) * 90.0
+    baths_diff = np.abs(pd.to_numeric(df["Baths"], errors="coerce").fillna(1.0).to_numpy(dtype=float) - float(baths)) * 45.0
+    type_penalty = np.where(df["Property Type"].astype(str) == str(target_type), 0.0, 35.0)
+
+    df["geo_dist"] = geo_dist
+    df["similarity"] = beds_diff + baths_diff + type_penalty + geo_dist * 55.0
+    df = df.sort_values("similarity", ascending=True).head(n_comps)
+
+    comps: List[Dict[str, Any]] = []
+    for _, row in df.iterrows():
+        lid = str(row.get("listing_id", "")).strip()
+        ttm_occ = float(row.get("TTM_Adjusted_Occupancy") or row.get("TTM_Occupancy") or 0.0)
+        comps.append(
+            {
+                "listing_id": lid,
+                "listing_name": str(row.get("listing_name") or "STR Listing"),
+                "url": f"https://www.airbnb.com/rooms/{lid}" if lid.isdigit() else None,
+                "property_type": str(row.get("Property Type") or "Single Family"),
+                "beds": int(round(float(row.get("Beds") or 0))),
+                "baths": float(row.get("Baths") or 1.0),
+                "guests": int(round(float(row.get("Guests") or 2))),
+                "neighborhood": str(row.get("Neighborhood") or ""),
+                "distance_mi": round(float(row["geo_dist"]), 2),
+                "ttm_avg_rate": round(float(row.get("TTM_Avg_Rate") or 0.0)),
+                "ttm_occupancy_pct": round(ttm_occ * 100.0, 1),
+                "ttm_revenue": round(float(row.get("TTM_Revenue") or 0.0)),
+                "cleaning_fee": round(float(row.get("Cleaning_Fee") or 0.0)),
+                "rating": round(float(row.get("Rating") or 0.0), 2),
+                "num_reviews": int(row.get("Num_Reviews") or 0),
+                "superhost": bool(row.get("Superhost")),
+            }
+        )
+    return comps

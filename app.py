@@ -42,8 +42,10 @@ from inference import (
     predict_price,
 )
 from str_inference import (
+    find_str_comparable_properties,
     list_upcoming_events,
     load_str_models,
+    predict_str_annualized,
     predict_str_horizon,
 )
 
@@ -114,6 +116,7 @@ _comps_metrics_cache = {}
 _avg_rents_cache = {}
 _str_model_cache = {}
 _str_metadata_cache = {}
+_str_comps_cache = {}
 
 POOLED_SFH_CITIES = {"east_lansing", "lansing"}
 POOLED_SFH_MODEL_KEY = "__pooled_sfh_lansing_east_lansing"
@@ -178,7 +181,43 @@ def methodology():
             }
         )
     cities.sort(key=lambda c: c["name"])
-    return render_template("methodology.html", cities=cities, comps_k=comps_k)
+
+    str_cities = []
+    for slug in CityConfig.list_trained_str_cities():
+        config = CityConfig(slug)
+        try:
+            with open(config.str_metadata_path, "r") as f:
+                smeta = json.load(f)
+        except Exception:
+            continue
+        vm = smeta.get("validation_metrics") or {}
+        ds = smeta.get("data_source", "calibrated_synthetic")
+        source_badge = (
+            "Real AirROI Data"
+            if ds == "airroi_api"
+            else ("External CSV" if ds == "external_csv" else "Calibrated Synthetic")
+        )
+        str_cities.append(
+            {
+                "slug": slug,
+                "name": config.display_name,
+                "state": config.state,
+                "data_source": ds,
+                "source_badge": source_badge,
+                "n_listings": smeta.get("n_listings"),
+                "n_rows": smeta.get("n_rows"),
+                "p50_mape": vm.get("adr_p50_mape_pct"),
+                "p50_mae": vm.get("adr_p50_mae"),
+                "band_80_pct": round(vm["interval_80_coverage"] * 100, 1)
+                if isinstance(vm.get("interval_80_coverage"), (int, float))
+                else None,
+                "occ_auc": vm.get("occ_roc_auc"),
+                "training_date": smeta.get("training_date"),
+            }
+        )
+    str_cities.sort(key=lambda c: (0 if c["data_source"] == "airroi_api" else 1, c["name"]))
+
+    return render_template("methodology.html", cities=cities, str_cities=str_cities, comps_k=comps_k)
 
 
 @app.route("/averages")
@@ -216,6 +255,19 @@ def get_city_str_models(city_slug: str) -> tuple:
     _str_model_cache[city_slug] = (adr_model, occ_model)
     _str_metadata_cache[city_slug] = metadata
     return adr_model, occ_model, metadata
+
+
+def get_city_str_comps(city_slug: str) -> pd.DataFrame:
+    """Load and cache real AirROI STR listing comps for a city if available."""
+    if city_slug in _str_comps_cache:
+        return _str_comps_cache[city_slug]
+
+    cfg = CityConfig(city_slug)
+    if cfg.str_comps_path.exists():
+        _str_comps_cache[city_slug] = pd.read_csv(cfg.str_comps_path)
+    else:
+        _str_comps_cache[city_slug] = pd.DataFrame()
+    return _str_comps_cache[city_slug]
 
 
 def validate_str_input(data: dict) -> tuple:
@@ -750,6 +802,7 @@ def api_str_predict():
         )
 
         adr_model, occ_model, str_metadata = get_city_str_models(city_slug)
+        str_comps_df = get_city_str_comps(city_slug)
 
         allow_weather_network = bool(data.get("fetch_weather", True))
         forecast = predict_str_horizon(
@@ -772,6 +825,33 @@ def api_str_predict():
             allow_weather_network=allow_weather_network,
         )
 
+        annualized = predict_str_annualized(
+            city_config=city_config,
+            adr_model=adr_model,
+            occ_model=occ_model,
+            str_metadata=str_metadata,
+            lat=lat,
+            lon=lon,
+            beds=validated["beds"],
+            baths=validated["baths"],
+            sqft=validated["sqft"],
+            property_type=validated["property_type"],
+            cluster_id=cluster_id,
+            ltr_monthly_baseline=ltr_monthly,
+            start_date=validated["check_in_date"],
+            marginal_cost_per_booked_night=validated["marginal_cost"],
+        )
+
+        str_comps = find_str_comparable_properties(
+            lat=lat,
+            lon=lon,
+            beds=validated["beds"],
+            baths=validated["baths"],
+            property_type=validated["property_type"],
+            comps_df=str_comps_df,
+            n_comps=5,
+        )
+
         return jsonify(
             _sanitize_json(
                 {
@@ -787,6 +867,8 @@ def api_str_predict():
                     "check_in_night": forecast["check_in_night"],
                     "horizon_days": forecast["horizon_days"],
                     "summary": forecast["summary"],
+                    "annualized": annualized,
+                    "comparable_str_listings": str_comps,
                     "calendar": forecast["calendar"],
                 }
             )

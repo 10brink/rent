@@ -135,6 +135,11 @@ class CityConfig:
         return self.str_data_dir / 'str_calendar_processed.csv'
 
     @property
+    def str_comps_path(self) -> Path:
+        """Path to the listing-level real STR comparable properties CSV."""
+        return self.str_data_dir / 'str_listings_comps.csv'
+
+    @property
     def str_model_dir(self) -> Path:
         """Directory containing trained STR quantile ADR & occupancy models."""
         return self.model_dir / 'str'
