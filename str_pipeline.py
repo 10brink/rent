@@ -39,6 +39,10 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 from catboost import CatBoostClassifier, CatBoostRegressor
+from scipy.optimize import minimize
+from sklearn.isotonic import IsotonicRegression
+from sklearn.linear_model import Ridge
+from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import (
     brier_score_loss,
     log_loss,
@@ -81,6 +85,271 @@ def pinball_loss(y_true: np.ndarray, y_pred: np.ndarray, alpha: float) -> float:
     """Compute quantile (pinball) loss in USD."""
     err = np.asarray(y_true, dtype=float) - np.asarray(y_pred, dtype=float)
     return float(np.mean(np.maximum(alpha * err, (alpha - 1.0) * err)))
+
+
+def expected_calibration_error(y_true: np.ndarray, y_prob: np.ndarray, n_bins: int = 10) -> float:
+    """Compute 10-bin Expected Calibration Error (ECE) for occupancy probability calibration."""
+    y = np.asarray(y_true, dtype=float)
+    p = np.clip(np.asarray(y_prob, dtype=float), 0.0, 1.0)
+    if len(y) == 0:
+        return 0.0
+    bins = np.linspace(0.0, 1.0, n_bins + 1)
+    ece = 0.0
+    n = float(len(y))
+    for i in range(n_bins):
+        lo, hi = bins[i], bins[i + 1]
+        mask = (p >= lo) & (p <= hi if i == n_bins - 1 else p < hi)
+        cnt = int(np.sum(mask))
+        if cnt > 0:
+            ece += (cnt / n) * abs(float(np.mean(y[mask])) - float(np.mean(p[mask])))
+    return float(ece)
+
+
+def compute_two_way_fe_and_instruments(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Compute two-way fixed-effects relative price and leave-one-out competitor instruments:
+      - within_listing_log_price: log(price_it) - median_i(log(price))   [removes listing FE alpha_i]
+      - comps_mean_log_dev: leave-one-out mean of within_listing_log_price on date t [market shock gamma_t]
+      - double_demeaned_log_price: within_listing_log_price - comps_mean_log_dev     [clean price variation]
+      - comps_booked_share: leave-one-out competitor occupancy/tightness on date t   [supply instrument Z1]
+      - comps_min_stay_friction: leave-one-out share of comps with min_nights >= 3   [friction instrument Z2]
+    """
+    out = df.copy()
+    log_p = np.log(np.maximum(pd.to_numeric(out["nightly_price"], errors="coerce").fillna(100.0).to_numpy(dtype=float), 25.0))
+    out["_log_p"] = log_p
+
+    # 1. Listing fixed effect: within-listing demeaning by each listing's median log-price
+    listing_med = out.groupby("listing_id")["_log_p"].transform("median").to_numpy(dtype=float)
+    within_dev = log_p - listing_med
+    out["within_listing_log_price"] = within_dev
+
+    # 2. Leave-one-out date/market shock & competitor supply instruments
+    date_key = out["stay_date_obj"].astype(str)
+    out["_date_key"] = date_key
+    date_counts = out.groupby("_date_key")["_log_p"].transform("count").to_numpy(dtype=float)
+    date_dev_sum = out.groupby("_date_key")["within_listing_log_price"].transform("sum").to_numpy(dtype=float)
+    date_occ_sum = out.groupby("_date_key")["booked"].transform("sum").to_numpy(dtype=float)
+
+    has_min_nights = "min_nights" in out.columns
+    if has_min_nights:
+        min_stay_hi = (pd.to_numeric(out["min_nights"], errors="coerce").fillna(1) >= 3).astype(float)
+    else:
+        min_stay_hi = pd.Series(0.0, index=out.index)
+    out["_min_stay_hi"] = min_stay_hi
+    date_ms_sum = out.groupby("_date_key")["_min_stay_hi"].transform("sum").to_numpy(dtype=float)
+
+    denom = np.maximum(date_counts - 1.0, 1.0)
+    loo_dev = np.where(date_counts > 1, (date_dev_sum - within_dev) / denom, 0.0)
+    loo_occ = np.where(
+        date_counts > 1,
+        (date_occ_sum - out["booked"].to_numpy(dtype=float)) / denom,
+        float(out["booked"].mean()),
+    )
+    loo_ms = np.where(
+        date_counts > 1,
+        (date_ms_sum - min_stay_hi.to_numpy(dtype=float)) / denom,
+        0.0,
+    )
+
+    out["comps_mean_log_dev"] = loo_dev
+    out["double_demeaned_log_price"] = np.clip(within_dev - loo_dev, -0.85, 0.85)
+    out["comps_booked_share"] = np.clip(loo_occ, 0.0, 1.0)
+    out["comps_min_stay_friction"] = np.clip(loo_ms, 0.0, 1.0)
+    return out.drop(columns=["_log_p", "_date_key", "_min_stay_hi"])
+
+
+def fit_control_function_and_platt_elasticity(
+    occ_df: pd.DataFrame,
+    occ_params: dict,
+    eval_val_df: Optional[pd.DataFrame] = None,
+    eval_occ_model: Optional[CatBoostClassifier] = None,
+) -> Tuple[dict, dict]:
+    """
+    Fit the semi-parametric two-stage occupancy elasticity & probability calibration head
+    strictly on listing-grouped Out-Of-Fold (OOF) base-demand logits:
+
+      Stage 1 (Control Function IV):
+        r_tilde ~ Ridge(calendar/events + Comps_Booked_Share + Comps_MinStay_Friction)
+        v_hat = r_tilde - r_hat   (captures residual host-side price endogeneity)
+
+      Stage 2 (MAP Regularized Logistic Platt + Regime Elasticity on OOF base logits):
+        logit P(booked) = a * z_base_oof + b
+                          + beta_wkday * r_tilde * I(weekday)
+                          + beta_wknd  * r_tilde * I(weekend)
+                          + beta_evt   * r_tilde * I(event_tier >= 2)
+                          + gamma_cf   * v_hat
+
+    Also benchmarks Platt + Smooth Elasticity vs. Raw CatBoost vs. Isotonic Regression
+    on held-out unseen listings (`eval_val_df`) when provided.
+    """
+    df = compute_two_way_fe_and_instruments(occ_df)
+    y = df["booked"].to_numpy(dtype=float)
+
+    # --- Compute listing-grouped OOF base-demand logits (evaluated at ratio=1.0) ---
+    n_groups = int(df["listing_id"].nunique())
+    n_splits = min(4, max(2, n_groups))
+    gkf = GroupKFold(n_splits=n_splits)
+
+    oof_base_probs = np.empty(len(df), dtype=float)
+    oof_raw_probs = np.empty(len(df), dtype=float)
+    oof_occ_params = dict(occ_params)
+    oof_occ_params["iterations"] = min(260, int(occ_params.get("iterations", 320)))
+    oof_occ_params["verbose"] = 0
+
+    for f_tr, f_va in gkf.split(df, y, groups=df["listing_id"]):
+        m_fold = CatBoostClassifier(**oof_occ_params)
+        m_fold.fit(df.iloc[f_tr][STR_OCC_FEATURE_COLS], y[f_tr].astype(int))
+        va_slice = df.iloc[f_va][STR_OCC_FEATURE_COLS].copy()
+        oof_raw_probs[f_va] = m_fold.predict_proba(va_slice)[:, 1]
+        va_slice["Price_To_Market_Ratio"] = 1.0
+        va_slice["Log_Price_Ratio"] = 0.0
+        oof_base_probs[f_va] = m_fold.predict_proba(va_slice)[:, 1]
+
+    z_base_oof = np.log(np.clip(oof_base_probs, 1e-4, 1.0 - 1e-4) / (1.0 - np.clip(oof_base_probs, 1e-4, 1.0 - 1e-4)))
+
+    # --- Stage 1: Control Function First Stage using standardized exogenous competitor instruments ---
+    z_cols = [
+        "Is_Weekend",
+        "Event_Tier",
+        "Day_Of_Year_Sin",
+        "Day_Of_Year_Cos",
+        "Lead_Time_Days",
+        "comps_booked_share",
+        "comps_min_stay_friction",
+        "comps_mean_log_dev",
+    ]
+    Z_raw = df[z_cols].apply(pd.to_numeric, errors="coerce").fillna(0.0).to_numpy(dtype=float)
+    Z_scaled = StandardScaler().fit_transform(Z_raw)
+    within_p = df["within_listing_log_price"].to_numpy(dtype=float)
+    r_tilde = df["double_demeaned_log_price"].to_numpy(dtype=float)
+
+    stage1 = Ridge(alpha=10.0)
+    stage1.fit(Z_scaled, within_p)
+    p_hat = stage1.predict(Z_scaled)
+    v_hat = np.clip(within_p - p_hat, -0.85, 0.85)
+    ss_res = float(np.sum((within_p - p_hat) ** 2))
+    ss_tot = float(np.sum((within_p - np.mean(within_p)) ** 2))
+    first_stage_r2 = max(0.0, 1.0 - ss_res / max(ss_tot, 1e-9))
+
+    # --- Stage 2: MAP Regularized Logistic Platt + Regime Elasticities ---
+    tiers = df["Event_Tier"].to_numpy(dtype=float)
+    wknds = df["Is_Weekend"].to_numpy(dtype=int)
+    is_evt = (tiers >= 2).astype(float)
+    is_wknd_only = ((tiers < 2) & (wknds == 1)).astype(float)
+    is_wkday_only = ((tiers < 2) & (wknds == 0)).astype(float)
+
+    # Mild Gaussian priors centered at economically realistic Michigan STR elasticities
+    prior_betas = np.array([-3.8, -3.2, -2.4], dtype=float)
+    lam_platt = 0.002
+    lam_beta = 0.004
+    lam_cf = 0.01
+
+    def _neg_log_post(theta: np.ndarray) -> float:
+        a, b, b_wd, b_we, b_ev, g_cf = theta
+        eta = (
+            a * z_base_oof
+            + b
+            + (b_wd * is_wkday_only + b_we * is_wknd_only + b_ev * is_evt) * r_tilde
+            + g_cf * v_hat
+        )
+        eta_c = np.clip(eta, -20.0, 20.0)
+        # Numerically stable binary cross-entropy
+        bce = float(np.mean(np.log1p(np.exp(eta_c)) - y * eta_c))
+        reg = (
+            0.5 * lam_platt * ((a - 1.0) ** 2 + b ** 2)
+            + 0.5 * lam_beta * float(np.sum((np.array([b_wd, b_we, b_ev]) - prior_betas) ** 2))
+            + 0.5 * lam_cf * (g_cf ** 2)
+        )
+        return bce + reg
+
+    init_theta = np.array([1.0, 0.0, -3.8, -3.2, -2.4, 0.0], dtype=float)
+    bounds = [
+        (0.25, 2.5),   # platt_scale_a
+        (-1.5, 1.5),   # platt_intercept_b
+        (-6.0, -1.8),  # elasticity_weekday
+        (-5.5, -1.6),  # elasticity_weekend
+        (-4.5, -1.4),  # elasticity_event
+        (-4.0, 4.0),   # control_function_gamma
+    ]
+    res = minimize(_neg_log_post, init_theta, method="L-BFGS-B", bounds=bounds)
+    a_hat, b_hat, b_wd, b_we, b_ev, g_cf = [float(v) for v in res.x]
+
+    # Enforce economically consistent ordering (events are not MORE price-elastic than weekdays)
+    b_we = max(b_wd, b_we)
+    b_ev = max(b_we, b_ev)
+
+    cal_params = {
+        "enabled": True,
+        "method": "two_way_fe_control_function_platt",
+        "platt_scale_a": round(a_hat, 4),
+        "platt_intercept_b": round(b_hat, 4),
+        "elasticity_weekday": round(b_wd, 4),
+        "elasticity_weekend": round(b_we, 4),
+        "elasticity_event": round(b_ev, 4),
+        "control_function_gamma": round(g_cf, 4),
+        "iv_first_stage_r2": round(first_stage_r2, 4),
+        "instruments": ["comps_booked_share", "comps_min_stay_friction"],
+    }
+
+    # --- Optional Side-by-Side Holdout Benchmark: Raw vs. Platt+FE vs. Isotonic ---
+    bench: dict = {}
+    if eval_val_df is not None and eval_occ_model is not None and not eval_val_df.empty:
+        va = compute_two_way_fe_and_instruments(eval_val_df)
+        y_va = va["booked"].to_numpy(dtype=int)
+
+        raw_va_probs = eval_occ_model.predict_proba(va[STR_OCC_FEATURE_COLS])[:, 1]
+        va_base_x = va[STR_OCC_FEATURE_COLS].copy()
+        va_base_x["Price_To_Market_Ratio"] = 1.0
+        va_base_x["Log_Price_Ratio"] = 0.0
+        va_base_probs = eval_occ_model.predict_proba(va_base_x)[:, 1]
+        z_va_base = np.log(np.clip(va_base_probs, 1e-4, 1.0 - 1e-4) / (1.0 - np.clip(va_base_probs, 1e-4, 1.0 - 1e-4)))
+
+        va_tiers = va["Event_Tier"].to_numpy(dtype=float)
+        va_wknds = va["Is_Weekend"].to_numpy(dtype=int)
+        va_betas = np.where(va_tiers >= 2, b_ev, np.where(va_wknds == 1, b_we, b_wd))
+        va_log_ratio = va["double_demeaned_log_price"].to_numpy(dtype=float)
+        platt_va_probs = 1.0 / (1.0 + np.exp(-np.clip(a_hat * z_va_base + b_hat + va_betas * va_log_ratio, -20.0, 20.0)))
+
+        # Fit Isotonic Regression on training OOF raw probs for empirical comparison
+        iso = IsotonicRegression(y_min=0.01, y_max=0.99, out_of_bounds="clip")
+        iso.fit(oof_raw_probs, y)
+        iso_va_probs = iso.predict(raw_va_probs)
+
+        # Monthly calibration accuracy (mean absolute monthly occupancy error across Jan-Dec)
+        va_months = va["Month"].to_numpy(dtype=int)
+        monthly_cal = {}
+        monthly_abs_errs_raw, monthly_abs_errs_cal = [], []
+        for m in sorted(set(va_months.tolist())):
+            mm = va_months == m
+            if int(np.sum(mm)) >= 20:
+                real_m = float(np.mean(y_va[mm]))
+                raw_m = float(np.mean(raw_va_probs[mm]))
+                cal_m = float(np.mean(platt_va_probs[mm]))
+                monthly_cal[int(m)] = {
+                    "realized_occ": round(real_m, 3),
+                    "raw_pred_occ": round(raw_m, 3),
+                    "platt_pred_occ": round(cal_m, 3),
+                }
+                monthly_abs_errs_raw.append(abs(real_m - raw_m))
+                monthly_abs_errs_cal.append(abs(real_m - cal_m))
+
+        bench = {
+            "raw_occ_brier": round(float(brier_score_loss(y_va, raw_va_probs)), 4),
+            "platt_occ_brier": round(float(brier_score_loss(y_va, platt_va_probs)), 4),
+            "isotonic_occ_brier": round(float(brier_score_loss(y_va, iso_va_probs)), 4),
+            "raw_occ_logloss": round(float(log_loss(y_va, np.clip(raw_va_probs, 1e-6, 1.0 - 1e-6))), 4),
+            "platt_occ_logloss": round(float(log_loss(y_va, np.clip(platt_va_probs, 1e-6, 1.0 - 1e-6))), 4),
+            "isotonic_occ_logloss": round(float(log_loss(y_va, np.clip(iso_va_probs, 1e-6, 1.0 - 1e-6))), 4),
+            "raw_occ_ece": round(expected_calibration_error(y_va, raw_va_probs), 4),
+            "platt_occ_ece": round(expected_calibration_error(y_va, platt_va_probs), 4),
+            "isotonic_occ_ece": round(expected_calibration_error(y_va, iso_va_probs), 4),
+            "platt_occ_roc_auc": round(float(roc_auc_score(y_va, platt_va_probs)), 3) if len(np.unique(y_va)) > 1 else 0.5,
+            "monthly_occ_mae_raw": round(float(np.mean(monthly_abs_errs_raw)), 4) if monthly_abs_errs_raw else None,
+            "monthly_occ_mae_platt": round(float(np.mean(monthly_abs_errs_cal)), 4) if monthly_abs_errs_cal else None,
+            "monthly_calibration": monthly_cal,
+        }
+
+    return cal_params, bench
 
 
 def backup_str_models(city_config: CityConfig, skip_backup: bool = False) -> dict:
@@ -712,6 +981,7 @@ def _expand_airroi_history_to_daily_occ(
                     "nightly_price": round(float(drate), 2),
                     "listing_baseline_adr": round(float(adr), 2),
                     "within_listing_price_ratio": round(float(math.exp(ldev)), 4),
+                    "min_nights": int(getattr(r, "min_nights", 1) or 1),
                     "booked": int(bval),
                     "Beds": float(r.Beds),
                     "Baths": float(r.Baths),
@@ -814,6 +1084,8 @@ def train_str_models_for_city(
             )
             # Combine real live calendar rates + realized 24-mo historical rates for ADR training
             shared_cols = STR_ADR_FEATURE_COLS + ["listing_id", "nightly_price", "booked", "stay_date_obj"]
+            if "min_nights" in feat_df.columns and "min_nights" in hist_feat.columns:
+                shared_cols = shared_cols + ["min_nights"]
             feat_df = pd.concat(
                 [feat_df[shared_cols + [c for c in ("unopened_horizon", "ttm_blocked_days", "ttm_avg_rate") if c in feat_df.columns]],
                  hist_feat[shared_cols + ["listing_baseline_adr", "within_listing_price_ratio"]]],
@@ -1048,9 +1320,33 @@ def train_str_models_for_city(
     base_occ_rate = float(np.mean(y_va_occ))
 
     print(
-        f"Holdout Occupancy: ROC-AUC={occ_auc:.3f} | Brier={occ_brier:.3f} | "
+        f"Holdout Occupancy (Raw CatBoost): ROC-AUC={occ_auc:.3f} | Brier={occ_brier:.3f} | "
         f"LogLoss={occ_ll:.3f} | Holdout Base Occ={base_occ_rate * 100:.1f}%"
     )
+
+    # --- Step 3b: Two-Way Fixed Effects + Control Function IV Elasticity + OOF Platt vs. Isotonic Benchmark ---
+    print("Fitting two-way FE + Control Function IV elasticity & OOF Platt/Isotonic calibration...")
+    eval_elast_cal, cal_benchmark = fit_control_function_and_platt_elasticity(
+        occ_df=tr_occ,
+        occ_params=occ_params,
+        eval_val_df=va_occ,
+        eval_occ_model=occ_eval_model,
+    )
+    print(
+        f"  Elasticities (FE+IV): weekday={eval_elast_cal['elasticity_weekday']:.2f}, "
+        f"weekend={eval_elast_cal['elasticity_weekend']:.2f}, event={eval_elast_cal['elasticity_event']:.2f} | "
+        f"Platt (a={eval_elast_cal['platt_scale_a']:.2f}, b={eval_elast_cal['platt_intercept_b']:+.2f}) | "
+        f"CF gamma={eval_elast_cal['control_function_gamma']:+.2f} (Stage-1 R²={eval_elast_cal['iv_first_stage_r2']:.3f})"
+    )
+    if cal_benchmark:
+        print(
+            f"  Calibration Benchmark (Holdout): "
+            f"ECE Raw={cal_benchmark['raw_occ_ece']:.4f} -> Platt={cal_benchmark['platt_occ_ece']:.4f} "
+            f"(Isotonic={cal_benchmark['isotonic_occ_ece']:.4f}) | "
+            f"Brier Raw={cal_benchmark['raw_occ_brier']:.4f} -> Platt={cal_benchmark['platt_occ_brier']:.4f} "
+            f"(Isotonic={cal_benchmark['isotonic_occ_brier']:.4f}) | "
+            f"Monthly Occ MAE Raw={cal_benchmark['monthly_occ_mae_raw']} -> Platt={cal_benchmark['monthly_occ_mae_platt']}"
+        )
 
     # --- Step 4: Verify Monotonicity & Simulate RevPAN Lift on Holdout Sample ---
     eval_sample = va_df.sample(n=min(150, len(va_df)), random_state=42).reset_index(drop=True)
@@ -1058,6 +1354,8 @@ def train_str_models_for_city(
         "adr_feature_names": STR_ADR_FEATURE_COLS,
         "occ_feature_names": STR_OCC_FEATURE_COLS,
         "target_transform": "log1p",
+        "cqr_log_adjustments": cqr_adjustments,
+        "elasticity_calibration": eval_elast_cal,
     }
     opt_results = optimize_nightly_prices_batch(
         adr_model=adr_eval_model,
@@ -1120,6 +1418,14 @@ def train_str_models_for_city(
     final_occ_model = CatBoostClassifier(**occ_params)
     final_occ_model.fit(full_occ_df[STR_OCC_FEATURE_COLS], full_occ_df["booked"].to_numpy(dtype=int))
 
+    print("Fitting final production FE + Control Function IV elasticity & OOF Platt head on full panel...")
+    final_elast_cal, _ = fit_control_function_and_platt_elasticity(
+        occ_df=full_occ_df,
+        occ_params=occ_params,
+        eval_val_df=None,
+        eval_occ_model=None,
+    )
+
     # Save models
     final_adr_model.save_model(str(city_config.str_adr_model_path))
     final_occ_model.save_model(str(city_config.str_occ_model_path))
@@ -1141,10 +1447,11 @@ def train_str_models_for_city(
         "data_source": ingest_meta["data_source"],
         "ingest_metadata": ingest_meta,
         "adr_model_type": "CatBoostRegressor(MultiQuantile)",
-        "occ_model_type": "CatBoostClassifier(Logloss+MonotonePrice)",
+        "occ_model_type": "CatBoostClassifier(Logloss+MonotonePrice)+TwoWayFE_IV_Platt",
         "quantiles": list(STR_QUANTILES),
         "target_transform": "log1p",
         "cqr_log_adjustments": cqr_adjustments,
+        "elasticity_calibration": final_elast_cal,
         "adr_feature_names": STR_ADR_FEATURE_COLS,
         "adr_categorical_features": STR_ADR_CAT_COLS,
         "occ_feature_names": STR_OCC_FEATURE_COLS,
@@ -1174,6 +1481,7 @@ def train_str_models_for_city(
             "occ_brier_score": round(occ_brier, 4),
             "occ_log_loss": round(occ_ll, 4),
             "holdout_base_occupancy_rate": round(base_occ_rate, 3),
+            "calibration_benchmark": cal_benchmark,
             "monotonicity_verified": bool(monotonic_ok),
             "simulated_revpan_lift_vs_p50_pct": round(revpan_lift_pct, 2),
         },

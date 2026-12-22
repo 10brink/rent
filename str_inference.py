@@ -705,6 +705,15 @@ def predict_adr_quantiles(
     return prices
 
 
+def _sigmoid(x: np.ndarray) -> np.ndarray:
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -20.0, 20.0)))
+
+
+def _safe_logit(p: np.ndarray) -> np.ndarray:
+    clipped = np.clip(np.asarray(p, dtype=float), 1e-4, 1.0 - 1e-4)
+    return np.log(clipped / (1.0 - clipped))
+
+
 def optimize_nightly_prices_batch(
     adr_model: CatBoostRegressor,
     occ_model: CatBoostClassifier,
@@ -718,31 +727,61 @@ def optimize_nightly_prices_batch(
 
     For each night:
       1. Predicts market ADR quantiles (p10, p50, p90).
-      2. Evaluates monotonic booking probability P(booked | x, price) across a price grid.
+      2. Evaluates booking probability P(booked | x, price) across a price grid:
+         - When `elasticity_calibration` is present in metadata (OOF Platt calibration +
+           double-demeaned / IV control-function regime elasticities), evaluates the
+           CatBoost base-demand logit once at ratio=1.0 and applies the smooth,
+           calibrated logistic elasticity curve (guaranteed smooth interior RevPAN peak).
+         - Otherwise falls back to direct monotonic CatBoost grid evaluation.
       3. Chooses optimal_price maximizing expected net contribution:
-         E[Net RevPAN] = (price - marginal_cost) * P(booked | price)
-         (also reports gross E[RevPAN] = price * P(booked | price) and full elasticity curve).
+         E[Net RevPAN] = (price - marginal_cost) * P(booked | price).
     """
     quantiles = predict_adr_quantiles(adr_model, feature_df, metadata)
     occ_cols = metadata.get("occ_feature_names") or STR_OCC_FEATURE_COLS
     adr_cols = metadata.get("adr_feature_names") or STR_ADR_FEATURE_COLS
 
     n_nights = len(feature_df)
-    ratio_grid = np.linspace(0.60, 1.65, n_grid)
+    elast_cal = (metadata or {}).get("elasticity_calibration")
 
-    # Expand feature_df across the entire price grid in one vectorized CatBoost call
-    repeated = feature_df[adr_cols].loc[np.repeat(feature_df.index.values, n_grid)].reset_index(drop=True)
-    p50_rep = np.repeat(quantiles[:, 1], n_grid)
-    ratios_tiled = np.tile(ratio_grid, n_nights)
-    candidate_prices = np.maximum(25.0, p50_rep * ratios_tiled)
+    if isinstance(elast_cal, dict) and elast_cal.get("enabled"):
+        ratio_grid = np.linspace(0.55, 1.65, n_grid)
+        log_ratios = np.log(ratio_grid)  # shape (n_grid,)
 
-    repeated["Market_ADR_P50"] = p50_rep
-    repeated["Price_To_Market_Ratio"] = ratios_tiled
-    repeated["Log_Price_Ratio"] = np.log(np.maximum(ratios_tiled, 0.25))
+        base_df = feature_df[adr_cols].copy().reset_index(drop=True)
+        base_df["Market_ADR_P50"] = np.maximum(quantiles[:, 1], 25.0)
+        base_df["Price_To_Market_Ratio"] = 1.0
+        base_df["Log_Price_Ratio"] = 0.0
 
-    probs_all = occ_model.predict_proba(repeated[occ_cols])[:, 1]
-    probs_matrix = probs_all.reshape(n_nights, n_grid)
-    prices_matrix = candidate_prices.reshape(n_nights, n_grid)
+        base_probs = occ_model.predict_proba(base_df[occ_cols])[:, 1]
+        base_logits = _safe_logit(base_probs)
+
+        platt_a = float(elast_cal.get("platt_scale_a", 1.0))
+        platt_b = float(elast_cal.get("platt_intercept_b", 0.0))
+        b_wkday = float(elast_cal.get("elasticity_weekday", -3.8))
+        b_wknd = float(elast_cal.get("elasticity_weekend", -3.2))
+        b_evt = float(elast_cal.get("elasticity_event", -2.4))
+
+        tiers = feature_df["Event_Tier"].to_numpy(dtype=float)
+        wknds = feature_df["Is_Weekend"].to_numpy(dtype=int)
+        betas = np.where(tiers >= 2, b_evt, np.where(wknds == 1, b_wknd, b_wkday))
+
+        cal_logits = (platt_a * base_logits + platt_b)[:, None] + betas[:, None] * log_ratios[None, :]
+        probs_matrix = _sigmoid(cal_logits)
+        prices_matrix = np.maximum(25.0, quantiles[:, 1:2] * ratio_grid[None, :])
+    else:
+        ratio_grid = np.linspace(0.60, 1.65, n_grid)
+        repeated = feature_df[adr_cols].loc[np.repeat(feature_df.index.values, n_grid)].reset_index(drop=True)
+        p50_rep = np.repeat(quantiles[:, 1], n_grid)
+        ratios_tiled = np.tile(ratio_grid, n_nights)
+        candidate_prices = np.maximum(25.0, p50_rep * ratios_tiled)
+
+        repeated["Market_ADR_P50"] = p50_rep
+        repeated["Price_To_Market_Ratio"] = ratios_tiled
+        repeated["Log_Price_Ratio"] = np.log(np.maximum(ratios_tiled, 0.25))
+
+        probs_all = occ_model.predict_proba(repeated[occ_cols])[:, 1]
+        probs_matrix = probs_all.reshape(n_nights, n_grid)
+        prices_matrix = candidate_prices.reshape(n_nights, n_grid)
 
     results: List[Dict[str, Any]] = []
     for i in range(n_nights):

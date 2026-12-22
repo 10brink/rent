@@ -229,11 +229,12 @@
             <div class="section-title">Short-Term Rental (STR) Dynamic Pricing &amp; Occupancy</div>
             <p class="lead">
                 The <a href="/str" style="color:var(--accent);font-weight:600;">STR engine</a> pairs a
-                <strong>CatBoost MultiQuantile</strong> model (P10 / P50 / P90 nightly ADR on <code>log1p(rate)</code>)
-                with a <strong>monotonic CatBoost occupancy classifier</strong> (constrained strictly non-increasing in
-                <code>Price / Market_P50</code>) to search for the expected RevPAN-maximizing nightly rate. Features
-                combine property attributes, the LTR monthly baseline, cyclical seasonality, lead time, Open-Meteo
-                weather, and spatial proximity to Michigan events (U-M/MSU football, Commencement, Art Fair, Move-In).
+                <strong>CatBoost MultiQuantile</strong> model (P10 / P50 / P90 nightly ADR on <code>log1p(rate)</code>,
+                with Conformalized Quantile Regression on unseen listings) with a <strong>two-stage occupancy &amp;
+                elasticity layer</strong>: a CatBoost base-demand model calibrated via listing-grouped out-of-fold
+                <strong>Platt scaling</strong>, combined with regime-specific price elasticities estimated from
+                <strong>two-way fixed-effects (within-listing, double-demeaned) price variation</strong> and a
+                <strong>Control Function IV</strong> using leave-one-out competitor availability and minimum-stay friction.
             </p>
             <table>
                 <thead>

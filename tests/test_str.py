@@ -33,7 +33,12 @@ from str_inference import (
     load_str_models,
     predict_str_horizon,
 )
-from str_pipeline import load_external_str_csv, pinball_loss
+from str_pipeline import (
+    compute_two_way_fe_and_instruments,
+    expected_calibration_error,
+    load_external_str_csv,
+    pinball_loss,
+)
 
 
 class TestSTREventsAndFeatures(unittest.TestCase):
@@ -108,6 +113,23 @@ class TestSTREventsAndFeatures(unittest.TestCase):
         y = np.array([100.0, 200.0, 300.0])
         self.assertAlmostEqual(pinball_loss(y, y, 0.5), 0.0)
         self.assertGreater(pinball_loss(y, y - 20.0, 0.9), pinball_loss(y, y + 20.0, 0.9))
+
+    def test_two_way_fe_instruments_and_ece(self):
+        df = pd.DataFrame(
+            [
+                {"listing_id": "A", "stay_date_obj": date(2026, 11, 7), "nightly_price": 400.0, "booked": 1, "min_nights": 3},
+                {"listing_id": "A", "stay_date_obj": date(2026, 11, 8), "nightly_price": 200.0, "booked": 0, "min_nights": 1},
+                {"listing_id": "B", "stay_date_obj": date(2026, 11, 7), "nightly_price": 200.0, "booked": 1, "min_nights": 3},
+                {"listing_id": "B", "stay_date_obj": date(2026, 11, 8), "nightly_price": 100.0, "booked": 1, "min_nights": 1},
+            ]
+        )
+        fe = compute_two_way_fe_and_instruments(df)
+        # Both A and B doubled their price on 11/7 -> double-demeaned relative price should cancel to ~0!
+        self.assertAlmostEqual(float(fe.loc[0, "double_demeaned_log_price"]), 0.0, places=5)
+        self.assertAlmostEqual(float(fe.loc[0, "comps_booked_share"]), 1.0, places=5)
+        self.assertAlmostEqual(float(fe.loc[0, "comps_min_stay_friction"]), 1.0, places=5)
+        # Perfect calibration -> ECE = 0
+        self.assertAlmostEqual(expected_calibration_error(np.array([0, 1, 0, 1]), np.array([0.0, 1.0, 0.0, 1.0])), 0.0)
 
     def test_pluggable_external_csv_ingestion_inside_airbnb_format(self):
         cfg = CityConfig("ann_arbor")

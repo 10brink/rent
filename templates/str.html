@@ -793,7 +793,7 @@
                 <div class="two-col">
                     <div class="subpanel">
                         <h3>Price Elasticity &amp; RevPAN Curve (${escapeHtml(n.date)})</h3>
-                        <p class="subpanel-note">Monotonic CatBoost occupancy probability strictly decreases with price; optimizer picks the peak expected net RevPAN.</p>
+                        <p class="subpanel-note">Platt-calibrated occupancy with two-way fixed-effects &amp; IV control-function elasticity; optimizer picks peak expected net RevPAN.</p>
                         ${buildElasticitySvg(n.elasticity_curve, n.optimal_price)}
                     </div>
                     <div class="subpanel">
