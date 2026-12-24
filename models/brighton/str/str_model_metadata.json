@@ -1,0 +1,211 @@
+{
+  "city": "brighton",
+  "city_display_name": "Brighton",
+  "city_state": "MI",
+  "training_date": "20261223",
+  "data_source": "airroi_market_calibrated",
+  "ingest_metadata": {
+    "data_source": "airroi_market_calibrated",
+    "comps_file": "/Users/nicktenbrink/Documents/programming/rent/data/brighton/str/str_listings_comps.csv",
+    "n_total_comps": 28,
+    "n_active_listings": 19,
+    "n_market_months": 24,
+    "n_rows": 7068
+  },
+  "adr_model_type": "CatBoostRegressor(MultiQuantile)",
+  "occ_model_type": "CatBoostClassifier(Logloss+MonotonePrice)+TwoWayFE_IV_Platt",
+  "quantiles": [
+    0.1,
+    0.5,
+    0.9
+  ],
+  "target_transform": "log1p",
+  "cqr_log_adjustments": {
+    "p10_delta_log": 0.0,
+    "p90_delta_log": 0.0
+  },
+  "elasticity_calibration": {
+    "enabled": true,
+    "method": "two_way_fe_control_function_platt",
+    "platt_scale_a": 0.526,
+    "platt_intercept_b": -0.0616,
+    "elasticity_weekday": -3.4978,
+    "elasticity_weekend": -2.8872,
+    "elasticity_event": -2.2809,
+    "control_function_gamma": 0.2131,
+    "iv_first_stage_r2": 0.4734,
+    "instruments": [
+      "comps_booked_share",
+      "comps_min_stay_friction"
+    ]
+  },
+  "adr_feature_names": [
+    "Beds",
+    "Baths",
+    "SqFt",
+    "Property Type",
+    "Cluster_ID",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed",
+    "LTR_Monthly_Baseline",
+    "LTR_Daily_Equiv",
+    "Day_Of_Week",
+    "Is_Weekend",
+    "Month",
+    "Day_Of_Year_Sin",
+    "Day_Of_Year_Cos",
+    "DOW_Sin",
+    "DOW_Cos",
+    "Is_Holiday_Weekend",
+    "Lead_Time_Days",
+    "Log_Lead_Time",
+    "Event_Tier",
+    "Event_Category",
+    "Is_Event_Eve",
+    "Days_To_Major_Event",
+    "Distance_To_Event_Venue",
+    "Event_Proximity_Intensity",
+    "Event_x_Lead_Time",
+    "Temp_Max_F",
+    "Temp_Anomaly_F",
+    "Precip_In",
+    "Is_Snow_Or_Storm"
+  ],
+  "adr_categorical_features": [
+    "Property Type",
+    "Cluster_ID",
+    "Event_Category"
+  ],
+  "occ_feature_names": [
+    "Beds",
+    "Baths",
+    "SqFt",
+    "Property Type",
+    "Cluster_ID",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed",
+    "LTR_Monthly_Baseline",
+    "LTR_Daily_Equiv",
+    "Day_Of_Week",
+    "Is_Weekend",
+    "Month",
+    "Day_Of_Year_Sin",
+    "Day_Of_Year_Cos",
+    "DOW_Sin",
+    "DOW_Cos",
+    "Is_Holiday_Weekend",
+    "Lead_Time_Days",
+    "Log_Lead_Time",
+    "Event_Tier",
+    "Event_Category",
+    "Is_Event_Eve",
+    "Days_To_Major_Event",
+    "Distance_To_Event_Venue",
+    "Event_Proximity_Intensity",
+    "Event_x_Lead_Time",
+    "Temp_Max_F",
+    "Temp_Anomaly_F",
+    "Precip_In",
+    "Is_Snow_Or_Storm",
+    "Market_ADR_P50",
+    "Price_To_Market_Ratio",
+    "Log_Price_Ratio"
+  ],
+  "occ_categorical_features": [
+    "Property Type",
+    "Cluster_ID",
+    "Event_Category"
+  ],
+  "monotone_constrained_features": [
+    "Price_To_Market_Ratio",
+    "Log_Price_Ratio"
+  ],
+  "n_rows": 7068,
+  "n_occ_rows": 7068,
+  "n_listings": 19,
+  "date_range": {
+    "start": "2024-12-01",
+    "end": "2026-11-29",
+    "temporal_holdout_cutoff": "2026-07-07"
+  },
+  "validation_metrics": {
+    "split_strategy": "temporal_80_20_holdout + listing_grouped_oof_p50",
+    "adr_p50_rmse": 100.56,
+    "adr_p50_mae": 69.46,
+    "adr_p50_mape_pct": 18.35,
+    "pinball_loss_p10": 12.67,
+    "pinball_loss_p50": 34.73,
+    "pinball_loss_p90": 19.23,
+    "empirical_coverage_p10": 0.05,
+    "empirical_coverage_p50": 0.379,
+    "empirical_coverage_p90": 0.806,
+    "interval_80_coverage": 0.756,
+    "occ_roc_auc": 0.733,
+    "occ_brier_score": 0.2121,
+    "occ_log_loss": 0.6118,
+    "holdout_base_occupancy_rate": 0.572,
+    "calibration_benchmark": {
+      "raw_occ_brier": 0.2121,
+      "platt_occ_brier": 0.2141,
+      "isotonic_occ_brier": 0.2324,
+      "raw_occ_logloss": 0.6118,
+      "platt_occ_logloss": 0.6168,
+      "isotonic_occ_logloss": 0.6567,
+      "raw_occ_ece": 0.0817,
+      "platt_occ_ece": 0.1043,
+      "isotonic_occ_ece": 0.1394,
+      "platt_occ_roc_auc": 0.741,
+      "monthly_occ_mae_raw": 0.0779,
+      "monthly_occ_mae_platt": 0.1042,
+      "monthly_calibration": {
+        "7": {
+          "realized_occ": 0.603,
+          "raw_pred_occ": 0.589,
+          "platt_pred_occ": 0.504
+        },
+        "8": {
+          "realized_occ": 0.655,
+          "raw_pred_occ": 0.617,
+          "platt_pred_occ": 0.53
+        },
+        "9": {
+          "realized_occ": 0.635,
+          "raw_pred_occ": 0.486,
+          "platt_pred_occ": 0.472
+        },
+        "10": {
+          "realized_occ": 0.513,
+          "raw_pred_occ": 0.401,
+          "platt_pred_occ": 0.43
+        },
+        "11": {
+          "realized_occ": 0.456,
+          "raw_pred_occ": 0.38,
+          "platt_pred_occ": 0.406
+        }
+      }
+    },
+    "monotonicity_verified": true,
+    "simulated_revpan_lift_vs_p50_pct": 11.3
+  },
+  "top_adr_feature_importances": {
+    "LTR_Monthly_Baseline": 16.38,
+    "LTR_Daily_Equiv": 12.38,
+    "SqFt": 9.95,
+    "Distance_To_Center": 9.34,
+    "SqFt_Per_Bed": 8.0,
+    "Baths": 5.9,
+    "Month": 5.27,
+    "Distance_To_Campus": 3.57,
+    "Is_Weekend": 3.44,
+    "Temp_Max_F": 3.13
+  }
+}

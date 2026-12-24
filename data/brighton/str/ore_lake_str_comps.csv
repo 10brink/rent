@@ -1,0 +1,22 @@
+listing_id,listing_name,listing_type,locality,zip,dist_ore_lake_mi,beds,baths,guests,cleaning_fee,rating,num_reviews,superhost,ttm_avg_rate,ttm_occupancy,ttm_adjusted_occupancy,ttm_revenue,ttm_revpar,ttm_avg_los,ttm_blocked_days,l90d_avg_rate,l90d_occupancy,latitude,longitude
+1194256853933349391,"Lake Cottage | SuCasa
+Kayak, Paddleboard + Pontoon",Entire cabin,Brighton,48116,0.35,2,1.0,6,115,4.97,30,True,263.3,0.474,0.945,53080.0,135.0,4.1,182,290.2,0.9,42.47593079,-83.79808172
+51449629,"Cozy - 2 Bedroom, Lakefront Cottage UMich and MSU",Entire cottage,Brighton,48116,0.37,2,1.0,6,100,4.87,79,False,280.6,0.038,0.094,4047.0,10.5,7.0,216,286.4,0.0,42.47916,-83.80273
+15326315,Cozy Comfortable Lakefront Cottage,Entire cottage,Brighton,48116,0.44,3,1.5,8,115,4.89,105,False,299.2,0.479,0.479,55685.0,145.6,6.5,0,299.5,0.644,42.47448,-83.79689
+26438329,Brighton Home with a view!,Entire home,Brighton,48116,0.47,3,2.0,5,0,4.73,33,False,318.8,0.071,0.071,7937.0,21.7,5.2,0,319.2,0.0,42.47408,-83.79762
+48881414,Lazy Days: mid-term private waterfront cottage at,Entire home,Brighton,48116,0.52,3,1.0,7,231,4.93,75,True,148.4,0.093,0.141,6361.0,15.5,11.3,124,130.4,0.089,42.4735,-83.7986
+1197393000765191341,Peaceful Lake House Escape,Entire home,Brighton,48116,1.11,3,1.0,5,172,4.93,40,True,248.9,0.244,0.244,27269.0,62.5,2.7,0,239.9,0.278,42.4956,-83.7876
+816033161503015108,Hidden Lake Retreat-Walkout basement studio,Entire home,Brighton,48116,1.29,1,1.0,2,123,4.94,62,False,124.0,0.038,0.038,1994.0,4.5,4.7,0,120.9,0.0,42.47641,-83.82049
+46899937,Secluded 2BR House - 15 min from DT Ann Arbor,Entire home,Brighton,48116,1.31,2,3.5,4,0,4.89,61,False,0.0,0.0,0.0,0.0,0.0,0.0,0,0.0,0.0,42.46179,-83.79542
+694122364307364712,Chic Lakefront Cabin w/ Fenced Yard - Ann Arbor,Entire cottage,Whitmore Lake,48189,1.8,2,1.5,6,155,4.69,118,False,332.7,0.477,0.477,72405.0,178.0,3.1,0,287.5,0.611,42.4595,-83.8161
+38183859,Lakeside Cottage,Entire cottage,Whitmore Lake,48189,2.01,2,1.0,4,0,4.5,157,False,0.0,0.0,0.0,0.0,0.0,,0,0.0,0.0,42.45868,-83.82152
+1332944757578756384,Somerset House,Entire home,Brighton,48116,2.15,3,2.0,6,0,4.94,49,True,216.9,0.622,0.622,48779.0,133.6,4.0,0,220.9,0.567,42.50214635,-83.76516551
+510211425599985312,Cozy Historic Hamburg Loft -22 Mins Ann Arbor,Entire home,Hamburg,48139,2.18,1,1.0,4,60,4.93,73,True,134.7,0.438,0.438,22674.0,58.3,6.2,0,159.9,0.322,42.44963,-83.80234
+52110932,Two Tired Depot,Entire place,Hamburg,48139,2.32,1,1.0,3,0,4.87,60,True,0.0,0.0,0.0,0.0,0.0,,0,0.0,0.0,42.44746,-83.80127
+48253356,Riverfront Retreat on the Portage Chain of Lakes!,Entire cottage,Pinckney,48169,2.49,2,1.0,4,0,4.98,63,True,0.0,0.0,0.0,0.0,0.0,,0,0.0,0.0,42.455,-83.83
+871581573667380275,"Private 3 BR, 1400 SF Guest Suite Within a Home!",Entire guest suite,Pinckney,48169,2.52,3,1.0,4,0,4.92,101,True,155.7,0.764,0.764,44130.0,120.9,5.1,0,158.1,0.922,42.47812,-83.84519
+48015258,Brighton Bed & Sauna ~ Gateway to the Outdoors,Entire guest suite,Brighton,48116,2.59,2,1.0,4,0,4.88,69,False,0.0,0.0,0.0,0.0,0.0,,0,0.0,0.0,42.5178,-83.78723
+52306629,Nautical Nic's on Zukey Lake,Entire home,Pinckney,48169,2.65,1,2.0,4,86,4.96,84,True,248.3,0.378,0.502,39778.0,102.4,2.7,90,258.3,0.489,42.4606,-83.84
+37118423,Bon Jodi's Dreamy Escape (sleeps 7),Entire guesthouse,Lakeland,48143,2.69,2,1.0,7,105,4.94,151,True,277.1,0.46,0.46,51987.0,130.1,2.5,0,291.8,0.389,42.4609,-83.8413
+24208244,Hamburg Lakefront Getaway House (Ann Arbor Area),Entire cottage,Whitmore Lake,48189,2.77,3,2.0,6,0,4.83,52,False,0.0,0.0,0.0,0.0,0.0,,0,0.0,0.0,42.44069,-83.79846
+20934367,Lake House + Walkable to Downtown Brighton,Entire home,Brighton,48116,2.92,2,1.0,5,0,4.94,32,True,0.0,0.0,0.0,0.0,0.0,0.0,0,0.0,0.0,42.52293,-83.79072

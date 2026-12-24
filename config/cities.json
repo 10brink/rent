@@ -99,5 +99,15 @@
     "campus_lon": -83.0061,
     "radius_miles": 6,
     "n_clusters": 8
+  },
+  "brighton": {
+    "display_name": "Brighton",
+    "state": "MI",
+    "center_lat": 42.5050,
+    "center_lon": -83.7880,
+    "campus_lat": 42.4808,
+    "campus_lon": -83.7959,
+    "radius_miles": 8,
+    "n_clusters": 4
   }
 }

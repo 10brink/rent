@@ -162,6 +162,28 @@
         {"name": "National Cherry Festival", "start_date": "2025-06-28", "end_date": "2025-07-05", "tier": 3, "category": "festival", "venue": "open_space", "eve_nights": 1},
         {"name": "National Cherry Festival", "start_date": "2026-07-04", "end_date": "2026-07-11", "tier": 3, "category": "festival", "venue": "open_space", "eve_nights": 1}
       ]
+    },
+    "brighton": {
+      "venues": {
+        "ore_lake": {"name": "Ore Lake / Huron Chain of Lakes", "lat": 42.4808, "lon": -83.7959},
+        "downtown_brighton": {"name": "Downtown Brighton / Mill Pond", "lat": 42.5295, "lon": -83.7802},
+        "michigan_stadium": {"name": "Michigan Stadium (US-23 Spillover)", "lat": 42.2658, "lon": -83.7486}
+      },
+      "events": [
+        {"name": "U-M Spring Commencement (Spillover)", "start_date": "2025-05-02", "end_date": "2025-05-04", "tier": 2, "category": "graduation", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "Brighton Art Festival", "start_date": "2025-08-22", "end_date": "2025-08-24", "tier": 2, "category": "art_fair", "venue": "downtown_brighton", "eve_nights": 1},
+        {"name": "U-M Football vs Ohio State (Spillover)", "start_date": "2025-11-29", "end_date": "2025-11-29", "tier": 2, "category": "football_rivalry", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "U-M Spring Commencement (Spillover)", "start_date": "2026-05-01", "end_date": "2026-05-03", "tier": 2, "category": "graduation", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "Brighton Art Festival", "start_date": "2026-08-21", "end_date": "2026-08-23", "tier": 2, "category": "art_fair", "venue": "downtown_brighton", "eve_nights": 1},
+        {"name": "U-M Football vs Oklahoma (Spillover)", "start_date": "2026-09-12", "end_date": "2026-09-12", "tier": 2, "category": "football_rivalry", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "U-M Football vs Penn State (Spillover)", "start_date": "2026-10-17", "end_date": "2026-10-17", "tier": 2, "category": "football_rivalry", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "U-M Football vs Michigan State (Spillover)", "start_date": "2026-11-07", "end_date": "2026-11-07", "tier": 2, "category": "football_rivalry", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "U-M Spring Commencement (Spillover)", "start_date": "2027-04-30", "end_date": "2027-05-02", "tier": 2, "category": "graduation", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "Brighton Art Festival", "start_date": "2027-08-20", "end_date": "2027-08-22", "tier": 2, "category": "art_fair", "venue": "downtown_brighton", "eve_nights": 1},
+        {"name": "U-M Football vs Buffalo (Spillover)", "start_date": "2027-08-28", "end_date": "2027-08-28", "tier": 1, "category": "football_home", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "U-M Football vs Eastern Michigan (Spillover)", "start_date": "2027-09-11", "end_date": "2027-09-11", "tier": 1, "category": "football_home", "venue": "ore_lake", "eve_nights": 1},
+        {"name": "U-M Football vs Ohio State (Spillover)", "start_date": "2027-11-27", "end_date": "2027-11-27", "tier": 2, "category": "football_rivalry", "venue": "ore_lake", "eve_nights": 1}
+      ]
     }
   }
 }

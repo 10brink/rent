@@ -1115,6 +1115,10 @@ def find_str_comparable_properties(
     df = comps_df.copy()
     if "TTM_Avg_Rate" in df.columns:
         df = df[pd.to_numeric(df["TTM_Avg_Rate"], errors="coerce") > 0].copy()
+    if "TTM_Revenue" in df.columns:
+        active_rev = df[pd.to_numeric(df["TTM_Revenue"], errors="coerce") > 0]
+        if not active_rev.empty:
+            df = active_rev.copy()
     if df.empty:
         return []
 

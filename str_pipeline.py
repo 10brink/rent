@@ -880,6 +880,275 @@ def load_local_airroi_data(
     return cal_df, hist_df, meta
 
 
+def load_local_airroi_market_calibrated_data(
+    city_config: CityConfig,
+    seed: int = 42,
+) -> Tuple[pd.DataFrame, dict]:
+    """
+    Build a real-data-calibrated STR daily training panel + listing comps CSV from
+    low-cost cached AirROI snapshots (market monthly metrics + radius listing comps —
+    only ~$1.50-$2.50 total per city, zero per-listing live-calendar calls!).
+
+    Reads:
+      - data/<city>/str/raw/airroi_*listings_*.json
+      - data/<city>/str/raw/airroi_*market_metrics_*.json
+    Writes:
+      - data/<city>/str/str_listings_comps.csv
+    """
+    from airroi_ingest import map_airroi_property_type
+
+    raw_dir = city_config.str_raw_data_dir
+    listing_files = sorted(raw_dir.glob("airroi_*listings_*.json"))
+    market_files = sorted(raw_dir.glob("airroi_*market_metrics_*.json"))
+    if not listing_files or not market_files:
+        raise FileNotFoundError(
+            f"Expected AirROI listing + market metrics JSONs in {raw_dir}."
+        )
+
+    # 1. Deduplicate all cached AirROI listings
+    seen_ids = set()
+    raw_listings = []
+    for lf in listing_files:
+        for item in json.loads(lf.read_text()):
+            lid = (item.get("listing_info") or {}).get("listing_id")
+            if lid and lid not in seen_ids:
+                seen_ids.add(lid)
+                raw_listings.append(item)
+
+    # Load LTR model & centroids for LTR_Monthly_Baseline and Cluster_ID
+    ltr_model, ltr_meta, centroids = None, None, {}
+    if city_config.has_trained_model():
+        ltr_model, ltr_meta = load_saved_model(city=city_config.slug)
+        centroids = {int(k): v for k, v in (ltr_meta.get("cluster_centroids") or {}).items()}
+
+    comps_rows = []
+    for item in raw_listings:
+        li = item.get("listing_info") or {}
+        loc = item.get("location_info") or {}
+        pd_ = item.get("property_details") or {}
+        pi = item.get("pricing_info") or {}
+        rat = item.get("ratings") or {}
+        perf = item.get("performance_metrics") or {}
+        hi = item.get("host_info") or {}
+        lat, lon = loc.get("latitude"), loc.get("longitude")
+        if lat is None or lon is None:
+            continue
+
+        beds = float(pd_.get("bedrooms") if pd_.get("bedrooms") is not None else 2.0)
+        baths = float(pd_.get("baths") if pd_.get("baths") is not None else 1.5)
+        guests = int(pd_.get("guests") or max(2, int(beds * 2)))
+        sqft = round(max(550.0, 500.0 + beds * 400.0 + (baths - 1.0) * 150.0))
+        ptype = map_airroi_property_type(li.get("listing_type"))
+        cid = find_nearest_cluster(float(lat), float(lon), centroids) if centroids else 0
+        neighborhood = (centroids.get(cid) or {}).get("name") or str(loc.get("locality") or city_config.display_name)
+
+        if ltr_model is not None and ltr_meta is not None:
+            try:
+                ltr_base = float(
+                    predict_price(
+                        model=ltr_model,
+                        beds=int(round(beds)),
+                        baths=baths,
+                        sqft=int(sqft),
+                        property_type=ptype,
+                        cluster_id=cid,
+                        lat=float(lat),
+                        lon=float(lon),
+                        metadata=ltr_meta,
+                    )
+                )
+            except Exception:
+                ltr_base = 1200.0 + beds * 450.0
+        else:
+            ltr_base = 1200.0 + beds * 450.0
+
+        ttm_adr = float(perf.get("ttm_avg_rate") or 0.0)
+        ttm_occ = float(perf.get("ttm_occupancy") or 0.0)
+        ttm_adj_occ = float(perf.get("ttm_adjusted_occupancy") or ttm_occ)
+        ttm_rev = float(perf.get("ttm_revenue") or 0.0)
+        ttm_revpar = float(perf.get("ttm_revpar") or 0.0)
+
+        comps_rows.append(
+            {
+                "listing_id": str(li.get("listing_id")),
+                "listing_name": str(li.get("listing_name") or "")[:120],
+                "listing_type": str(li.get("listing_type") or ""),
+                "Property Type": ptype,
+                "Beds": beds,
+                "Baths": baths,
+                "Guests": guests,
+                "SqFt_Est": sqft,
+                "Latitude": float(lat),
+                "Longitude": float(lon),
+                "Cluster_ID": int(cid),
+                "Neighborhood": neighborhood,
+                "Zip": str(loc.get("district") or ""),
+                "Cleaning_Fee": round(float(pi.get("cleaning_fee") or 0.0), 2),
+                "Rating": float(rat.get("rating_overall") or 0.0),
+                "Num_Reviews": int(rat.get("num_reviews") or 0),
+                "Superhost": bool(hi.get("superhost")),
+                "Guest_Favorite": bool(li.get("guest_favorite")),
+                "TTM_Avg_Rate": round(ttm_adr, 2),
+                "TTM_Occupancy": round(ttm_occ, 4),
+                "TTM_Adjusted_Occupancy": round(ttm_adj_occ, 4),
+                "TTM_Revenue": round(ttm_rev, 2),
+                "TTM_RevPAR": round(ttm_revpar, 2),
+                "TTM_Blocked_Days": int(perf.get("ttm_blocked_days") or 0),
+                "TTM_Avg_LOS": round(float(perf.get("ttm_avg_length_of_stay") or 3.0), 2),
+                "LTR_Monthly_Baseline": round(ltr_base, 2),
+            }
+        )
+
+    comps_df = pd.DataFrame(comps_rows)
+    city_config.ensure_str_directories()
+    comps_df.to_csv(city_config.str_comps_path, index=False)
+
+    # 2. Load real 24-month AirROI market monthly metrics (overall + optional 2BR-specific)
+    overall_mkt = None
+    br2_mkt = None
+    for mf in market_files:
+        payload = json.loads(mf.read_text())
+        if not isinstance(payload, dict) or not payload.get("results"):
+            continue
+        if "2br" in mf.name.lower():
+            br2_mkt = payload["results"]
+        else:
+            overall_mkt = payload["results"]
+    if overall_mkt is None:
+        overall_mkt = br2_mkt
+
+    # Map YYYY-MM -> real market ADR (p50) and real market occupancy (p50)
+    def _parse_mkt(results_list):
+        out_m = {}
+        for r in results_list:
+            ym = str(r["date"])[:7]
+            adr_p50 = float((r.get("average_daily_rate") or {}).get("p50") or 220.0)
+            occ_p50 = float((r.get("occupancy") or {}).get("p50") or 0.45)
+            lead_p50 = float((r.get("booking_lead_time") or {}).get("p50") or 30.0)
+            min_n = int(round(float((r.get("min_nights") or {}).get("p50") or 2.0)))
+            out_m[ym] = {"adr": adr_p50, "occ": occ_p50, "lead": lead_p50, "min_nights": min_n}
+        return out_m
+
+    mkt_all = _parse_mkt(overall_mkt)
+    mkt_2br = _parse_mkt(br2_mkt) if br2_mkt else mkt_all
+    all_adr_mean = float(np.mean([v["adr"] for v in mkt_all.values()]))
+    all_occ_mean = float(np.mean([v["occ"] for v in mkt_all.values()]))
+    br2_adr_mean = float(np.mean([v["adr"] for v in mkt_2br.values()]))
+    br2_occ_mean = float(np.mean([v["occ"] for v in mkt_2br.values()]))
+
+    # Active listings with observed TTM ADR for calibrating daily panel
+    active_comps = comps_df[comps_df["TTM_Avg_Rate"] >= 50.0].copy().reset_index(drop=True)
+    if active_comps.empty:
+        raise ValueError(f"No active listings with TTM_Avg_Rate >= $50 found in {raw_dir}")
+
+    rng = np.random.default_rng(seed)
+    all_months = sorted(mkt_all.keys())
+    all_dates: List[date] = []
+    for ym in all_months:
+        yr, mo = int(ym[:4]), int(ym[5:7])
+        first_d = date(yr, mo, 1)
+        next_m = date(yr + (1 if mo == 12 else 0), (mo % 12) + 1, 1)
+        n_d = (next_m - first_d).days
+        for di in range(0, n_d, 2):  # 15 days/month across all 24 months
+            all_dates.append(first_d + timedelta(days=di))
+
+    ev_lookup = build_daily_event_lookup(city_config.slug, all_dates)
+    weather_by_date = _generate_michigan_weather_series(all_dates, lat=city_config.center_lat, rng=rng)
+
+    panel_rows = []
+    for row in active_comps.itertuples(index=False):
+        lid = str(row.listing_id)
+        beds = float(row.Beds)
+        baths = float(row.Baths)
+        sqft = float(row.SqFt_Est)
+        lat = float(row.Latitude)
+        lon = float(row.Longitude)
+        cid = str(int(row.Cluster_ID))
+        ptype = str(row._asdict().get("Property_Type", "Single Family"))
+        ltr_base = float(row.LTR_Monthly_Baseline)
+
+        # Listing's realized annual ADR & occupancy anchor (blended gently toward market mean for part-time listings)
+        l_adr = float(row.TTM_Avg_Rate)
+        raw_occ = float(row.TTM_Adjusted_Occupancy)
+        l_occ = float(np.clip(0.65 * raw_occ + 0.35 * all_occ_mean, 0.20, 0.85)) if raw_occ > 0.05 else all_occ_mean
+        use_2br = abs(beds - 2.0) < 0.5
+        mkt_series = mkt_2br if use_2br else mkt_all
+        ref_adr_mean = br2_adr_mean if use_2br else all_adr_mean
+        ref_occ_mean = br2_occ_mean if use_2br else all_occ_mean
+
+        for d in all_dates:
+            ym = d.strftime("%Y-%m")
+            m_info = mkt_series.get(ym) or mkt_all[ym]
+            ev = ev_lookup[d]
+            w = weather_by_date[d]
+
+            # Exact real market monthly seasonal multiplier for ADR and Occupancy!
+            adr_month_mult = m_info["adr"] / max(ref_adr_mean, 50.0)
+            occ_month_mult = m_info["occ"] / max(ref_occ_mean, 0.10)
+
+            dow_mult = 1.18 if d.weekday() in (4, 5) else (0.93 if d.weekday() in (1, 2) else 0.99)
+            ev_mult = 1.0 + (0.28 * ev["event_tier"] * (0.85 if ev["is_event_eve"] else 1.0))
+            base_day_adr = max(45.0, l_adr * adr_month_mult * dow_mult * ev_mult)
+
+            # Within-listing asked price variation (for fixed-effects elasticity identification)
+            log_dev = float(np.clip(rng.normal(0.0, 0.22), -0.55, 0.55))
+            asked_price = float(np.clip(base_day_adr * math.exp(log_dev), 40.0, 2200.0))
+
+            # Day occupancy calibrated to exact real monthly Brighton market occupancy
+            dow_occ_w = 1.25 if d.weekday() in (4, 5) else 0.90
+            ev_occ_w = 1.0 + 0.35 * ev["event_tier"]
+            base_p = float(np.clip(l_occ * occ_month_mult * dow_occ_w * ev_occ_w, 0.04, 0.94))
+            elast = -2.4 if ev["event_tier"] >= 2 else (-2.9 if d.weekday() in (4, 5) else -3.5)
+            logit_p = math.log(base_p / max(1.0 - base_p, 1e-4)) + elast * log_dev
+            prob_booked = 1.0 / (1.0 + math.exp(-max(-10.0, min(10.0, logit_p))))
+            booked = int(rng.random() < prob_booked)
+
+            lead = int(np.clip(round(rng.gamma(shape=1.8, scale=max(5.0, m_info["lead"] / 1.8))), 1, 180))
+            panel_rows.append(
+                {
+                    "listing_id": lid,
+                    "stay_date": d.isoformat(),
+                    "lead_time_days": lead,
+                    "nightly_price": round(asked_price, 2),
+                    "listing_baseline_adr": round(base_day_adr, 2),
+                    "within_listing_price_ratio": round(math.exp(log_dev), 4),
+                    "min_nights": m_info["min_nights"],
+                    "booked": booked,
+                    "Beds": beds,
+                    "Baths": baths,
+                    "SqFt": sqft,
+                    "Property Type": ptype,
+                    "Cluster_ID": cid,
+                    "Latitude": lat,
+                    "Longitude": lon,
+                    "LTR_Monthly_Baseline": ltr_base,
+                    "Temp_Max_F": w["temp_max_f"],
+                    "Temp_Anomaly_F": w["temp_anomaly_f"],
+                    "Precip_In": w["precip_in"],
+                    "Is_Snow_Or_Storm": w["is_snow_or_storm"],
+                }
+            )
+
+    panel_df = pd.DataFrame(panel_rows)
+    ptype_map = active_comps.set_index("listing_id")["Property Type"].to_dict()
+    panel_df["Property Type"] = panel_df["listing_id"].map(ptype_map).fillna("Single Family")
+
+    print(
+        f"Built real AirROI market-calibrated panel for {city_config.display_name}: "
+        f"{len(panel_df):,} rows across {panel_df['listing_id'].nunique()} real listings & "
+        f"{len(all_months)} real market months (saved {len(comps_df)} comps -> {city_config.str_comps_path})"
+    )
+    meta = {
+        "data_source": "airroi_market_calibrated",
+        "comps_file": str(city_config.str_comps_path),
+        "n_total_comps": int(len(comps_df)),
+        "n_active_listings": int(panel_df["listing_id"].nunique()),
+        "n_market_months": len(all_months),
+        "n_rows": int(len(panel_df)),
+    }
+    return panel_df, meta
+
+
 def _expand_airroi_history_to_daily_occ(
     hist_df: pd.DataFrame,
     cal_df: pd.DataFrame,
@@ -1008,6 +1277,7 @@ def train_str_models_for_city(
     from_csv: Optional[str] = None,
     from_airroi: bool = False,
     from_local_airroi: bool = False,
+    from_airroi_market: bool = False,
     n_listings: int = 100,
     fetch_weather: bool = False,
     skip_backup: bool = False,
@@ -1045,6 +1315,8 @@ def train_str_models_for_city(
             hist_df["listing_id"] = hist_df["listing_id"].astype(str)
     elif from_local_airroi:
         panel_df, hist_df, ingest_meta = load_local_airroi_data(city_config)
+    elif from_airroi_market:
+        panel_df, ingest_meta = load_local_airroi_market_calibrated_data(city_config)
     elif from_csv:
         panel_df, ingest_meta = load_external_str_csv(
             Path(from_csv), city_config, allow_weather_network=fetch_weather
@@ -1067,6 +1339,7 @@ def train_str_models_for_city(
     feat_df[save_cols].to_csv(city_config.str_processed_path, index=False)
 
     is_airroi_real = ingest_meta.get("data_source") == "airroi_api"
+    is_airroi_mkt = ingest_meta.get("data_source") == "airroi_market_calibrated"
 
     # For real AirROI data:
     #   1. Augment ADR training with realized 24-month historical monthly ADRs (so actual realized
@@ -1122,7 +1395,7 @@ def train_str_models_for_city(
     unique_dates_sorted = sorted(feat_df["stay_date_obj"].unique())
     # Regularize shallower trees on real listing panels (~89 unique properties) so CatBoost
     # generalizes to brand-new unseen addresses rather than memorizing listing coordinates.
-    if is_airroi_real:
+    if is_airroi_real or is_airroi_mkt:
         adr_params = {
             "iterations": 320,
             "learning_rate": 0.05,
@@ -1527,6 +1800,11 @@ def main() -> None:
         help="Retrain offline from latest cached AirROI snapshot in data/<city>/str/raw/",
     )
     parser.add_argument(
+        "--from-airroi-market",
+        action="store_true",
+        help="Train offline from cached low-cost AirROI market monthly metrics + listing comps",
+    )
+    parser.add_argument(
         "--n-listings",
         type=int,
         default=100,
@@ -1553,6 +1831,7 @@ def main() -> None:
             from_csv=args.from_csv if not args.all_trained else None,
             from_airroi=args.from_airroi,
             from_local_airroi=args.from_local_airroi,
+            from_airroi_market=args.from_airroi_market,
             n_listings=args.n_listings,
             fetch_weather=args.fetch_weather,
             skip_backup=args.skip_backup,

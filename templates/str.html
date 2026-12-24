@@ -671,9 +671,11 @@
 
             const sourceLabel = data.data_source === 'airroi_api'
                 ? 'Real AirROI market data (observed Airbnb nightly rates, calendars & TTM comps)'
-                : (data.data_source === 'external_csv'
-                    ? 'Trained on imported market STR CSV'
-                    : 'Calibrated Michigan STR panel (synthetic prior — swap in AirROI/CSV for real data)');
+                : (data.data_source === 'airroi_market_calibrated'
+                    ? 'Real AirROI market seasonality & local Airbnb comps (calibrated daily model)'
+                    : (data.data_source === 'external_csv'
+                        ? 'Trained on imported market STR CSV'
+                        : 'Calibrated Michigan STR panel (synthetic prior — swap in AirROI/CSV for real data)'));
 
             const evTier = n.event ? n.event.tier : 0;
             const eventBadge = n.event && n.event.name
@@ -714,7 +716,7 @@
             if (Array.isArray(data.comparable_str_listings) && data.comparable_str_listings.length > 0) {
                 strCompsHtml = `
                     <div class="subpanel" style="margin-bottom:18px;">
-                        <h3>Real Nearby Ann Arbor Airbnb Comps <span style="font-weight:400;font-size:12.5px;color:#546966;">(trailing 12-month realized AirROI performance)</span></h3>
+                        <h3>Real Nearby ${escapeHtml(data.city_name)} Airbnb Comps <span style="font-weight:400;font-size:12.5px;color:#546966;">(trailing 12-month realized AirROI performance)</span></h3>
                         <div class="comps-grid">
                             ${data.comparable_str_listings.map(c => `
                                 <div class="comp-card">

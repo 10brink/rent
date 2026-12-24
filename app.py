@@ -136,7 +136,7 @@ MAX_COMPS_K = 10
 
 @app.route("/")
 def index():
-    display_order = ["Ann Arbor", "Ypsilanti", "Detroit", "East Lansing", "Lansing"]
+    display_order = ["Ann Arbor", "Brighton", "Ypsilanti", "Detroit", "East Lansing", "Lansing"]
     city_names = []
     for slug in CityConfig.list_trained_cities():
         config = CityConfig(slug)
@@ -195,7 +195,11 @@ def methodology():
         source_badge = (
             "Real AirROI Data"
             if ds == "airroi_api"
-            else ("External CSV" if ds == "external_csv" else "Calibrated Synthetic")
+            else (
+                "Real AirROI Market & Comps"
+                if ds == "airroi_market_calibrated"
+                else ("External CSV" if ds == "external_csv" else "Calibrated Synthetic")
+            )
         )
         str_cities.append(
             {
@@ -215,7 +219,7 @@ def methodology():
                 "training_date": smeta.get("training_date"),
             }
         )
-    str_cities.sort(key=lambda c: (0 if c["data_source"] == "airroi_api" else 1, c["name"]))
+    str_cities.sort(key=lambda c: (0 if c["data_source"].startswith("airroi") else 1, c["name"]))
 
     return render_template("methodology.html", cities=cities, str_cities=str_cities, comps_k=comps_k)
 
@@ -229,7 +233,7 @@ def averages():
 @app.route("/str")
 def str_pricing_page():
     """Interactive Short-Term Rental (STR) dynamic pricing & occupancy UI."""
-    display_order = ["Ann Arbor", "Ypsilanti", "Detroit", "East Lansing", "Lansing"]
+    display_order = ["Ann Arbor", "Brighton", "Ypsilanti", "Detroit", "East Lansing", "Lansing"]
     trained_slugs = CityConfig.list_trained_str_cities()
     city_names = [CityConfig(slug).display_name for slug in trained_slugs]
     order_index = {name: idx for idx, name in enumerate(display_order)}

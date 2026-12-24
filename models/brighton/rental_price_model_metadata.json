@@ -1,0 +1,81 @@
+{
+  "feature_names": [
+    "Beds",
+    "Baths",
+    "SqFt",
+    "Property Type",
+    "Cluster_ID",
+    "Latitude",
+    "Longitude",
+    "Distance_To_Center",
+    "Distance_To_Campus",
+    "SqFt_Per_Bed",
+    "Baths_Per_Bed"
+  ],
+  "categorical_features": [
+    "Property Type",
+    "Cluster_ID"
+  ],
+  "model_type": "CatBoostRegressor",
+  "model_file": "/Users/nicktenbrink/Documents/programming/rent/models/brighton/rental_price_model.cbm",
+  "hyperparameters": {
+    "iterations": 180,
+    "learning_rate": 0.04,
+    "depth": 3,
+    "l2_leaf_reg": 12.0
+  },
+  "cluster_centroids": {
+    "0": {
+      "latitude": 42.529633818181814,
+      "longitude": -83.77997472727272,
+      "count": 11,
+      "name": "North Brighton"
+    },
+    "1": {
+      "latitude": 42.5345085,
+      "longitude": -83.851212,
+      "count": 2,
+      "name": "Far West Brighton"
+    },
+    "2": {
+      "latitude": 42.516060616088,
+      "longitude": -83.74501189909975,
+      "count": 4,
+      "name": "East Brighton"
+    }
+  },
+  "cv_strategy": "GroupKFold(5, by=building, iqr=by_property_type)",
+  "cv_rmse": 635.5950491071461,
+  "cv_rmse_log": 0.30901995325989123,
+  "cv_mae": 528.7754835358392,
+  "cv_rmse_all": 635.5950491071461,
+  "cv_rmse_log_all": 0.30901995325989123,
+  "cv_metrics_by_type": {},
+  "target_transform": "log1p",
+  "time_rmse": null,
+  "time_rmse_log": null,
+  "time_rmse_all": null,
+  "time_split_date": null,
+  "comps_metrics": {
+    "mae": 603.41875,
+    "rmse": 808.8030175821551,
+    "mape": 27.58470474382725,
+    "n_predictions": 16,
+    "k": 5
+  },
+  "training_date": "20261223",
+  "n_samples": 17,
+  "n_outliers_removed": 0,
+  "city": "brighton",
+  "city_display_name": "Brighton",
+  "city_state": "MI",
+  "city_center": {
+    "lat": 42.505,
+    "lon": -83.788
+  },
+  "city_campus": {
+    "lat": 42.4808,
+    "lon": -83.7959
+  },
+  "city_radius_miles": 8
+}

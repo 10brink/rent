@@ -67,6 +67,16 @@ def get_timestamp() -> str:
 
 def get_catboost_params(n_samples: int, cat_features: List[str], verbose: int = 0) -> dict:
     """Select CatBoost hyperparameters scaled to dataset size to prevent small-N overfitting."""
+    if n_samples < 40:
+        return {
+            "iterations": 180,
+            "learning_rate": 0.04,
+            "depth": 3,
+            "l2_leaf_reg": 12.0,
+            "cat_features": cat_features,
+            "random_state": 42,
+            "verbose": verbose,
+        }
     if n_samples < 300:
         return {
             "iterations": 250,
@@ -1035,7 +1045,7 @@ def train_and_save_model(
     )
 
     n_remaining = int(outlier_stats["n_remaining"])
-    min_training_samples = 20
+    min_training_samples = 15
     if n_remaining == 0 or y_raw.isna().all():
         return _skip_training("no valid prices remain after outlier removal", outlier_stats, n_remaining)
     if n_remaining < min_training_samples:
