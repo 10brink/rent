@@ -47,6 +47,7 @@ STR_ADR_FEATURE_COLS = [
     "Distance_To_Campus",
     "SqFt_Per_Bed",
     "Baths_Per_Bed",
+    "Is_Waterfront",
     "LTR_Monthly_Baseline",
     "LTR_Daily_Equiv",
     # Seasonality & calendar
@@ -477,6 +478,44 @@ def fetch_weather_for_dates(
     return result
 
 
+WATERFRONT_AMENITY_KEYWORDS = (
+    "waterfront",
+    "lake access",
+    "beachfront",
+    "private beach",
+    "lakefront",
+)
+WATERFRONT_TITLE_KEYWORDS = (
+    "waterfront",
+    "lakefront",
+    "lake house",
+    "lakehouse",
+    "lake cottage",
+    "on the cove",
+    "on ore lake",
+    "on zukey",
+    "beach access",
+)
+
+
+def extract_waterfront_flag(amenities: Any = None, listing_name: Optional[str] = None) -> int:
+    """Return 1 if listing amenities or title indicate waterfront / lake access, else 0."""
+    if isinstance(amenities, (list, tuple, set)):
+        am_lower = [str(a).strip().lower() for a in amenities]
+        if any(any(k in a for k in WATERFRONT_AMENITY_KEYWORDS) for a in am_lower):
+            return 1
+    elif isinstance(amenities, str) and amenities.strip():
+        am_str = amenities.lower()
+        if any(k in am_str for k in WATERFRONT_AMENITY_KEYWORDS):
+            return 1
+
+    if listing_name:
+        name_l = str(listing_name).lower()
+        if any(k in name_l for k in WATERFRONT_TITLE_KEYWORDS):
+            return 1
+    return 0
+
+
 def build_str_feature_frame(
     df: pd.DataFrame,
     city_config: CityConfig,
@@ -522,6 +561,17 @@ def build_str_feature_frame(
     out["Distance_To_Campus"] = haversine_distance_vec(
         city_config.campus_lat, city_config.campus_lon, lats, lons
     )
+
+    if "Is_Waterfront" in out.columns:
+        out["Is_Waterfront"] = (
+            pd.to_numeric(out["Is_Waterfront"], errors="coerce").fillna(0).astype(int).clip(0, 1)
+        )
+    elif "is_waterfront" in out.columns:
+        out["Is_Waterfront"] = (
+            pd.to_numeric(out["is_waterfront"], errors="coerce").fillna(0).astype(int).clip(0, 1)
+        )
+    else:
+        out["Is_Waterfront"] = 0
 
     if "LTR_Monthly_Baseline" not in out.columns:
         out["LTR_Monthly_Baseline"] = (
@@ -884,6 +934,7 @@ def predict_str_horizon(
     lead_time_days: Optional[int] = None,
     marginal_cost_per_booked_night: float = 18.0,
     allow_weather_network: bool = True,
+    is_waterfront: bool = False,
 ) -> Dict[str, Any]:
     """
     Generate optimal nightly pricing, quantiles, occupancy, and LTR comparison
@@ -912,6 +963,7 @@ def predict_str_horizon(
                 "Cluster_ID": str(cluster_id),
                 "Latitude": lat,
                 "Longitude": lon,
+                "Is_Waterfront": int(bool(is_waterfront)),
                 "LTR_Monthly_Baseline": float(ltr_monthly_baseline),
             }
         )
@@ -997,6 +1049,7 @@ def predict_str_annualized(
     ltr_monthly_baseline: float,
     start_date: Optional[date] = None,
     marginal_cost_per_booked_night: float = 18.0,
+    is_waterfront: bool = False,
 ) -> Dict[str, Any]:
     """
     Compute a full 12-month (365-day) annualized STR vs. LTR projection using
@@ -1026,6 +1079,7 @@ def predict_str_annualized(
                 "Cluster_ID": str(cluster_id),
                 "Latitude": lat,
                 "Longitude": lon,
+                "Is_Waterfront": int(bool(is_waterfront)),
                 "LTR_Monthly_Baseline": float(ltr_monthly_baseline),
             }
         )
@@ -1104,10 +1158,12 @@ def find_str_comparable_properties(
     property_type: str,
     comps_df: pd.DataFrame,
     n_comps: int = 5,
+    is_waterfront: Optional[bool] = None,
 ) -> List[Dict[str, Any]]:
     """
     Find the N most comparable real STR listings from AirROI listing comps
-    scored on bedroom count, bathroom count, property type match, and geographic proximity.
+    scored on bedroom count, bathroom count, property type match, waterfront match,
+    and geographic proximity.
     """
     if comps_df is None or comps_df.empty:
         return []
@@ -1132,15 +1188,21 @@ def find_str_comparable_properties(
     beds_diff = np.abs(pd.to_numeric(df["Beds"], errors="coerce").fillna(1.0).to_numpy(dtype=float) - float(beds)) * 90.0
     baths_diff = np.abs(pd.to_numeric(df["Baths"], errors="coerce").fillna(1.0).to_numpy(dtype=float) - float(baths)) * 45.0
     type_penalty = np.where(df["Property Type"].astype(str) == str(target_type), 0.0, 35.0)
+    if is_waterfront is not None and "Is_Waterfront" in df.columns:
+        wf_col = pd.to_numeric(df["Is_Waterfront"], errors="coerce").fillna(0).astype(int).to_numpy()
+        wf_penalty = np.where(wf_col == int(bool(is_waterfront)), 0.0, 65.0)
+    else:
+        wf_penalty = 0.0
 
     df["geo_dist"] = geo_dist
-    df["similarity"] = beds_diff + baths_diff + type_penalty + geo_dist * 55.0
+    df["similarity"] = beds_diff + baths_diff + type_penalty + wf_penalty + geo_dist * 55.0
     df = df.sort_values("similarity", ascending=True).head(n_comps)
 
     comps: List[Dict[str, Any]] = []
     for _, row in df.iterrows():
         lid = str(row.get("listing_id", "")).strip()
         ttm_occ = float(row.get("TTM_Adjusted_Occupancy") or row.get("TTM_Occupancy") or 0.0)
+        wf_val = bool(int(float(row.get("Is_Waterfront") or 0)))
         comps.append(
             {
                 "listing_id": lid,
@@ -1152,6 +1214,7 @@ def find_str_comparable_properties(
                 "guests": int(round(float(row.get("Guests") or 2))),
                 "neighborhood": str(row.get("Neighborhood") or ""),
                 "distance_mi": round(float(row["geo_dist"]), 2),
+                "is_waterfront": wf_val,
                 "ttm_avg_rate": round(float(row.get("TTM_Avg_Rate") or 0.0)),
                 "ttm_occupancy_pct": round(ttm_occ * 100.0, 1),
                 "ttm_revenue": round(float(row.get("TTM_Revenue") or 0.0)),

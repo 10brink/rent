@@ -2,7 +2,7 @@
   "city": "ann_arbor",
   "city_display_name": "Ann Arbor",
   "city_state": "MI",
-  "training_date": "20261222",
+  "training_date": "20261224",
   "data_source": "airroi_api",
   "ingest_metadata": {
     "data_source": "airroi_api",
@@ -21,18 +21,18 @@
   ],
   "target_transform": "log1p",
   "cqr_log_adjustments": {
-    "p10_delta_log": 0.3219,
-    "p90_delta_log": 0.3219
+    "p10_delta_log": 0.3217,
+    "p90_delta_log": 0.3217
   },
   "elasticity_calibration": {
     "enabled": true,
     "method": "two_way_fe_control_function_platt",
-    "platt_scale_a": 0.9619,
-    "platt_intercept_b": -0.0111,
-    "elasticity_weekday": -2.746,
-    "elasticity_weekend": -2.7395,
-    "elasticity_event": -2.2969,
-    "control_function_gamma": 0.6163,
+    "platt_scale_a": 0.9529,
+    "platt_intercept_b": -0.0041,
+    "elasticity_weekday": -2.7457,
+    "elasticity_weekend": -2.7364,
+    "elasticity_event": -2.2952,
+    "control_function_gamma": 0.6185,
     "iv_first_stage_r2": 0.3003,
     "instruments": [
       "comps_booked_share",
@@ -51,6 +51,7 @@
     "Distance_To_Campus",
     "SqFt_Per_Bed",
     "Baths_Per_Bed",
+    "Is_Waterfront",
     "LTR_Monthly_Baseline",
     "LTR_Daily_Equiv",
     "Day_Of_Week",
@@ -92,6 +93,7 @@
     "Distance_To_Campus",
     "SqFt_Per_Bed",
     "Baths_Per_Bed",
+    "Is_Waterfront",
     "LTR_Monthly_Baseline",
     "LTR_Daily_Equiv",
     "Day_Of_Week",
@@ -149,98 +151,98 @@
     "empirical_coverage_p90": 0.957,
     "interval_80_coverage": 0.944,
     "occ_roc_auc": 0.757,
-    "occ_brier_score": 0.2058,
-    "occ_log_loss": 0.6005,
+    "occ_brier_score": 0.2054,
+    "occ_log_loss": 0.5997,
     "holdout_base_occupancy_rate": 0.531,
     "calibration_benchmark": {
-      "raw_occ_brier": 0.2058,
-      "platt_occ_brier": 0.2154,
-      "isotonic_occ_brier": 0.2061,
-      "raw_occ_logloss": 0.6005,
-      "platt_occ_logloss": 0.6256,
-      "isotonic_occ_logloss": 0.6032,
-      "raw_occ_ece": 0.0739,
-      "platt_occ_ece": 0.0725,
-      "isotonic_occ_ece": 0.0731,
-      "platt_occ_roc_auc": 0.731,
-      "monthly_occ_mae_raw": 0.0669,
-      "monthly_occ_mae_platt": 0.0533,
+      "raw_occ_brier": 0.2054,
+      "platt_occ_brier": 0.2155,
+      "isotonic_occ_brier": 0.2058,
+      "raw_occ_logloss": 0.5997,
+      "platt_occ_logloss": 0.6259,
+      "isotonic_occ_logloss": 0.6022,
+      "raw_occ_ece": 0.0718,
+      "platt_occ_ece": 0.0718,
+      "isotonic_occ_ece": 0.0715,
+      "platt_occ_roc_auc": 0.73,
+      "monthly_occ_mae_raw": 0.0637,
+      "monthly_occ_mae_platt": 0.0501,
       "monthly_calibration": {
         "1": {
           "realized_occ": 0.28,
-          "raw_pred_occ": 0.42,
-          "platt_pred_occ": 0.412
+          "raw_pred_occ": 0.421,
+          "platt_pred_occ": 0.415
         },
         "2": {
           "realized_occ": 0.472,
-          "raw_pred_occ": 0.512,
-          "platt_pred_occ": 0.492
+          "raw_pred_occ": 0.506,
+          "platt_pred_occ": 0.489
         },
         "3": {
           "realized_occ": 0.535,
-          "raw_pred_occ": 0.615,
-          "platt_pred_occ": 0.602
+          "raw_pred_occ": 0.61,
+          "platt_pred_occ": 0.597
         },
         "4": {
           "realized_occ": 0.513,
-          "raw_pred_occ": 0.581,
-          "platt_pred_occ": 0.579
+          "raw_pred_occ": 0.572,
+          "platt_pred_occ": 0.57
         },
         "5": {
           "realized_occ": 0.569,
-          "raw_pred_occ": 0.622,
-          "platt_pred_occ": 0.627
+          "raw_pred_occ": 0.619,
+          "platt_pred_occ": 0.624
         },
         "6": {
           "realized_occ": 0.69,
-          "raw_pred_occ": 0.742,
-          "platt_pred_occ": 0.726
+          "raw_pred_occ": 0.737,
+          "platt_pred_occ": 0.72
         },
         "7": {
           "realized_occ": 0.66,
-          "raw_pred_occ": 0.755,
-          "platt_pred_occ": 0.739
+          "raw_pred_occ": 0.751,
+          "platt_pred_occ": 0.733
         },
         "8": {
           "realized_occ": 0.676,
-          "raw_pred_occ": 0.721,
-          "platt_pred_occ": 0.7
+          "raw_pred_occ": 0.719,
+          "platt_pred_occ": 0.697
         },
         "9": {
           "realized_occ": 0.574,
-          "raw_pred_occ": 0.616,
-          "platt_pred_occ": 0.602
+          "raw_pred_occ": 0.614,
+          "platt_pred_occ": 0.6
         },
         "10": {
           "realized_occ": 0.593,
-          "raw_pred_occ": 0.628,
-          "platt_pred_occ": 0.621
+          "raw_pred_occ": 0.627,
+          "platt_pred_occ": 0.619
         },
         "11": {
           "realized_occ": 0.545,
-          "raw_pred_occ": 0.61,
-          "platt_pred_occ": 0.606
+          "raw_pred_occ": 0.608,
+          "platt_pred_occ": 0.603
         },
         "12": {
           "realized_occ": 0.564,
-          "raw_pred_occ": 0.651,
-          "platt_pred_occ": 0.606
+          "raw_pred_occ": 0.65,
+          "platt_pred_occ": 0.605
         }
       }
     },
     "monotonicity_verified": true,
-    "simulated_revpan_lift_vs_p50_pct": 8.75
+    "simulated_revpan_lift_vs_p50_pct": 8.84
   },
   "top_adr_feature_importances": {
-    "Baths": 16.45,
-    "LTR_Daily_Equiv": 13.5,
-    "LTR_Monthly_Baseline": 12.27,
-    "Latitude": 10.14,
-    "Longitude": 6.59,
-    "Distance_To_Campus": 6.15,
-    "Temp_Max_F": 6.13,
-    "Beds": 4.0,
-    "Distance_To_Center": 2.6,
-    "Day_Of_Year_Sin": 2.56
+    "LTR_Daily_Equiv": 15.28,
+    "Baths": 13.19,
+    "Beds": 9.47,
+    "Distance_To_Campus": 8.33,
+    "Longitude": 8.13,
+    "Latitude": 8.02,
+    "LTR_Monthly_Baseline": 6.32,
+    "Temp_Max_F": 5.34,
+    "SqFt": 4.81,
+    "Property Type": 2.41
   }
 }

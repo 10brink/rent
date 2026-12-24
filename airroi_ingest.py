@@ -25,6 +25,7 @@ from dotenv import load_dotenv
 
 from city_config import CityConfig
 from inference import find_nearest_cluster, load_saved_model, predict_price
+from str_inference import extract_waterfront_flag
 
 load_dotenv(".env.local")
 
@@ -295,6 +296,9 @@ def fetch_airroi_city_dataset(
         ttm_blocked = int(perf.get("ttm_blocked_days") or 0)
         ttm_los = float(perf.get("ttm_avg_length_of_stay") or 2.5)
         cleaning_fee = float(cal_payload.get("cleaning_fee") or pinfo.get("cleaning_fee") or 0.0)
+        is_waterfront = extract_waterfront_flag(
+            pdet.get("amenities"), linfo.get("listing_name")
+        )
 
         comps_rows.append(
             {
@@ -311,6 +315,7 @@ def fetch_airroi_city_dataset(
                 "Cluster_ID": int(cid),
                 "Neighborhood": neighborhood,
                 "Zip": str(loc.get("district") or ""),
+                "Is_Waterfront": is_waterfront,
                 "Cleaning_Fee": round(cleaning_fee, 2),
                 "Rating": float(rat.get("rating_overall") or 0.0),
                 "Num_Reviews": int(rat.get("num_reviews") or 0),
@@ -364,6 +369,7 @@ def fetch_airroi_city_dataset(
                     "Cluster_ID": str(cid),
                     "Latitude": float(lat),
                     "Longitude": float(lon),
+                    "Is_Waterfront": is_waterfront,
                     "LTR_Monthly_Baseline": round(ltr_baseline, 2),
                     "ttm_avg_rate": round(ttm_avg_rate, 2),
                     "ttm_adjusted_occupancy": round(ttm_adj_occ, 4),
@@ -404,6 +410,7 @@ def fetch_airroi_city_dataset(
                             "Cluster_ID": str(cid),
                             "Latitude": float(lat),
                             "Longitude": float(lon),
+                            "Is_Waterfront": is_waterfront,
                             "LTR_Monthly_Baseline": round(ltr_baseline, 2),
                         }
                     )

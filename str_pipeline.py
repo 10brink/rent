@@ -69,6 +69,7 @@ from str_inference import (
     STR_QUANTILES,
     build_daily_event_lookup,
     build_str_feature_frame,
+    extract_waterfront_flag,
     fetch_weather_for_dates,
     optimize_nightly_prices_batch,
     predict_adr_quantiles,
@@ -864,6 +865,30 @@ def load_local_airroi_data(
     if hist_df is not None:
         hist_df["listing_id"] = hist_df["listing_id"].astype(str)
 
+    # Enrich with Is_Waterfront directly from cached AirROI listing JSONs (amenities + title)
+    wf_map: Dict[str, int] = {}
+    for lf in sorted(city_config.str_raw_data_dir.glob("airroi_*listings_*.json")):
+        try:
+            for item in json.loads(lf.read_text()):
+                li = item.get("listing_info") or {}
+                lid = li.get("listing_id")
+                if lid is not None:
+                    am = (item.get("property_details") or {}).get("amenities")
+                    wf_map[str(lid)] = extract_waterfront_flag(am, li.get("listing_name"))
+        except Exception:
+            continue
+    if wf_map:
+        cal_df["Is_Waterfront"] = cal_df["listing_id"].map(wf_map).fillna(0).astype(int)
+        if hist_df is not None:
+            hist_df["Is_Waterfront"] = hist_df["listing_id"].map(wf_map).fillna(0).astype(int)
+        if city_config.str_comps_path.exists():
+            try:
+                cdf = pd.read_csv(city_config.str_comps_path)
+                cdf["Is_Waterfront"] = cdf["listing_id"].astype(str).map(wf_map).fillna(0).astype(int)
+                cdf.to_csv(city_config.str_comps_path, index=False)
+            except Exception:
+                pass
+
     print(
         f"Loaded local AirROI snapshot for {city_config.display_name}: "
         f"{len(cal_df):,} real calendar nights across {cal_df['listing_id'].nunique()} listings "
@@ -967,6 +992,7 @@ def load_local_airroi_market_calibrated_data(
         ttm_adj_occ = float(perf.get("ttm_adjusted_occupancy") or ttm_occ)
         ttm_rev = float(perf.get("ttm_revenue") or 0.0)
         ttm_revpar = float(perf.get("ttm_revpar") or 0.0)
+        is_waterfront = extract_waterfront_flag(pd_.get("amenities"), li.get("listing_name"))
 
         comps_rows.append(
             {
@@ -983,6 +1009,7 @@ def load_local_airroi_market_calibrated_data(
                 "Cluster_ID": int(cid),
                 "Neighborhood": neighborhood,
                 "Zip": str(loc.get("district") or ""),
+                "Is_Waterfront": is_waterfront,
                 "Cleaning_Fee": round(float(pi.get("cleaning_fee") or 0.0), 2),
                 "Rating": float(rat.get("rating_overall") or 0.0),
                 "Num_Reviews": int(rat.get("num_reviews") or 0),
@@ -1065,6 +1092,7 @@ def load_local_airroi_market_calibrated_data(
         lon = float(row.Longitude)
         cid = str(int(row.Cluster_ID))
         ptype = str(row._asdict().get("Property_Type", "Single Family"))
+        is_wf = int(getattr(row, "Is_Waterfront", 0) or 0)
         ltr_base = float(row.LTR_Monthly_Baseline)
 
         # Listing's realized annual ADR & occupancy anchor (blended gently toward market mean for part-time listings)
@@ -1121,6 +1149,7 @@ def load_local_airroi_market_calibrated_data(
                     "Cluster_ID": cid,
                     "Latitude": lat,
                     "Longitude": lon,
+                    "Is_Waterfront": is_wf,
                     "LTR_Monthly_Baseline": ltr_base,
                     "Temp_Max_F": w["temp_max_f"],
                     "Temp_Anomaly_F": w["temp_anomaly_f"],
@@ -1259,6 +1288,7 @@ def _expand_airroi_history_to_daily_occ(
                     "Cluster_ID": str(r.Cluster_ID),
                     "Latitude": float(r.Latitude),
                     "Longitude": float(r.Longitude),
+                    "Is_Waterfront": int(getattr(r, "Is_Waterfront", 0) or 0),
                     "LTR_Monthly_Baseline": float(r.LTR_Monthly_Baseline),
                 }
             )

@@ -30,6 +30,7 @@ from str_inference import (
     build_daily_event_lookup,
     build_str_feature_frame,
     climatology_weather_for_date,
+    extract_waterfront_flag,
     load_str_models,
     predict_str_horizon,
 )
@@ -131,6 +132,12 @@ class TestSTREventsAndFeatures(unittest.TestCase):
         # Perfect calibration -> ECE = 0
         self.assertAlmostEqual(expected_calibration_error(np.array([0, 1, 0, 1]), np.array([0.0, 1.0, 0.0, 1.0])), 0.0)
 
+    def test_extract_waterfront_flag(self):
+        self.assertEqual(extract_waterfront_flag(["Wifi", "Waterfront", "Kitchen"]), 1)
+        self.assertEqual(extract_waterfront_flag(["Lake access", "Fire pit"]), 1)
+        self.assertEqual(extract_waterfront_flag(["Wifi"], "Cozy Lakefront Cottage"), 1)
+        self.assertEqual(extract_waterfront_flag(["Wifi", "Kitchen"], "Downtown Bungalow"), 0)
+
     def test_pluggable_external_csv_ingestion_inside_airbnb_format(self):
         cfg = CityConfig("ann_arbor")
         sample = pd.DataFrame(
@@ -226,6 +233,7 @@ class TestSTRTrainedModelAndAPI(unittest.TestCase):
         resp_page = self.client.get("/str")
         self.assertEqual(resp_page.status_code, 200)
         self.assertIn(b"STR Dynamic Pricing", resp_page.data)
+        self.assertIn(b'id="is_waterfront"', resp_page.data)
         self.assertNotIn(b"&amp;middot;", resp_page.data)
 
         resp_ev = self.client.get("/api/str/events?city=ann_arbor&from_date=2026-01-01")
@@ -251,12 +259,14 @@ class TestSTRTrainedModelAndAPI(unittest.TestCase):
                     "check_in_date": "2026-11-07",
                     "horizon_days": 14,
                     "lead_time_days": 45,
+                    "is_waterfront": True,
                     "fetch_weather": False,
                 },
             )
         self.assertEqual(resp.status_code, 200)
         data = resp.get_json()
         self.assertEqual(data["city"], "ann_arbor")
+        self.assertTrue(data["is_waterfront"])
         self.assertEqual(data["horizon_days"], 14)
         self.assertEqual(len(data["calendar"]), 14)
         self.assertIn("optimal_price", data["check_in_night"])

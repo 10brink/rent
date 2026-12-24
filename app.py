@@ -321,6 +321,16 @@ def validate_str_input(data: dict) -> tuple:
     except (ValueError, TypeError):
         errors.append("marginal_cost must be a valid number")
 
+    wf_raw = data.get("is_waterfront", False)
+    if isinstance(wf_raw, bool):
+        validated["is_waterfront"] = wf_raw
+    elif isinstance(wf_raw, (int, float)):
+        validated["is_waterfront"] = bool(wf_raw)
+    elif isinstance(wf_raw, str):
+        validated["is_waterfront"] = wf_raw.strip().lower() in ("1", "true", "yes", "on")
+    else:
+        validated["is_waterfront"] = False
+
     if errors:
         return None, "; ".join(errors)
 
@@ -827,6 +837,7 @@ def api_str_predict():
             lead_time_days=validated["lead_time_days"],
             marginal_cost_per_booked_night=validated["marginal_cost"],
             allow_weather_network=allow_weather_network,
+            is_waterfront=validated["is_waterfront"],
         )
 
         annualized = predict_str_annualized(
@@ -844,6 +855,7 @@ def api_str_predict():
             ltr_monthly_baseline=ltr_monthly,
             start_date=validated["check_in_date"],
             marginal_cost_per_booked_night=validated["marginal_cost"],
+            is_waterfront=validated["is_waterfront"],
         )
 
         str_comps = find_str_comparable_properties(
@@ -854,6 +866,7 @@ def api_str_predict():
             property_type=validated["property_type"],
             comps_df=str_comps_df,
             n_comps=5,
+            is_waterfront=validated["is_waterfront"],
         )
 
         return jsonify(
@@ -863,6 +876,7 @@ def api_str_predict():
                     "city_name": city_config.display_name,
                     "state": city_config.state,
                     "neighborhood": neighborhood_name,
+                    "is_waterfront": validated["is_waterfront"],
                     "coordinates": {"lat": round(lat, 4), "lon": round(lon, 4)},
                     "distance_from_center_mi": round(distance_from_center, 2),
                     "distance_from_campus_mi": round(distance_from_campus, 2),

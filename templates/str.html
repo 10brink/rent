@@ -151,6 +151,31 @@
             border-color: var(--accent);
             box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
         }
+        .checkbox-tile {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 13px;
+            border: 1px solid rgba(15, 118, 110, 0.24);
+            border-radius: 10px;
+            background: var(--panel-strong);
+            cursor: pointer;
+            margin-top: 23px;
+            font-size: 14.5px;
+            font-weight: 600;
+            color: var(--ink);
+            user-select: none;
+        }
+        .checkbox-tile input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            margin: 0;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+        @media (max-width: 720px) {
+            .checkbox-tile { margin-top: 0; }
+        }
         .preset-row {
             margin-top: 14px;
             display: flex;
@@ -546,13 +571,19 @@
                         </select>
                     </div>
 
-                    <div class="col-6">
-                        <label for="lead_time_days">Booking Lead Time (days ahead — blank = auto from today)</label>
+                    <div class="col-4">
+                        <label for="lead_time_days">Booking Lead Time (days ahead)</label>
                         <input type="number" id="lead_time_days" placeholder="Auto (check-in minus today)" min="0" max="365">
                     </div>
-                    <div class="col-6">
-                        <label for="marginal_cost">Marginal Cost / Booked Night ($ utilities/wear/turnover)</label>
+                    <div class="col-4">
+                        <label for="marginal_cost">Marginal Cost / Booked Night ($)</label>
                         <input type="number" id="marginal_cost" value="18" min="0" max="300" step="1">
+                    </div>
+                    <div class="col-4">
+                        <label class="checkbox-tile" for="is_waterfront">
+                            <input type="checkbox" id="is_waterfront">
+                            <span>Waterfront / Lake Access</span>
+                        </label>
                     </div>
                 </div>
 
@@ -686,7 +717,8 @@
                 ? `<span class="badge">High ${escapeHtml(n.weather.temp_max_f)}&deg;F (${n.weather.temp_anomaly_f >= 0 ? '+' : ''}${escapeHtml(n.weather.temp_anomaly_f)}&deg;F vs normal${n.weather.is_snow_or_storm ? ', Storm/Snow' : ''})</span>`
                 : '';
 
-            const locBadge = `<span class="badge">${escapeHtml(data.city_name)} &middot; ${escapeHtml(data.neighborhood)} (${escapeHtml(data.distance_from_campus_mi)} mi to campus)</span>`;
+            const locBadge = `<span class="badge">${escapeHtml(data.city_name)} &middot; ${escapeHtml(data.neighborhood)} (${escapeHtml(data.distance_from_campus_mi)} mi to anchor)</span>`;
+            const wfBadge = data.is_waterfront ? `<span class="badge badge-event-1">Waterfront / Lake Access</span>` : '';
 
             const ann = data.annualized || null;
             const annNetDelta = ann ? ann.annual_net_delta_vs_ltr : s.str_vs_ltr_net_delta * 12;
@@ -725,7 +757,7 @@
                                         : `<span class="comp-title">${escapeHtml(c.listing_name)}</span>`
                                     }
                                     <div class="comp-meta">
-                                        ${escapeHtml(c.beds)}bd / ${escapeHtml(c.baths)}ba &middot; ${escapeHtml(c.property_type)} &middot; ${escapeHtml(c.distance_mi)} mi away
+                                        ${escapeHtml(c.beds)}bd / ${escapeHtml(c.baths)}ba &middot; ${escapeHtml(c.property_type)}${c.is_waterfront ? ' &middot; <strong>Waterfront</strong>' : ''} &middot; ${escapeHtml(c.distance_mi)} mi away
                                         ${c.rating > 0 ? ` &middot; &#9733; ${escapeHtml(c.rating)} (${escapeHtml(c.num_reviews)})` : ''}
                                     </div>
                                     <div class="comp-stats">
@@ -790,6 +822,7 @@
                     ${eventBadge}
                     ${weatherBadge}
                     ${locBadge}
+                    ${wfBadge}
                 </div>
 
                 <div class="two-col">
@@ -870,7 +903,8 @@
                 check_in_date: document.getElementById('check_in_date').value,
                 horizon_days: parseInt(document.getElementById('horizon_days').value, 10),
                 lead_time_days: leadRaw === '' ? null : parseInt(leadRaw, 10),
-                marginal_cost: parseFloat(document.getElementById('marginal_cost').value || '18')
+                marginal_cost: parseFloat(document.getElementById('marginal_cost').value || '18'),
+                is_waterfront: document.getElementById('is_waterfront').checked
             };
 
             try {
